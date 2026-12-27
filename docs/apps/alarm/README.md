@@ -1,13 +1,12 @@
 # Alarm clock
 
-Shows the time in large digits and today's weather, and has a wake-up time for each day
-of the week. It is the first of the [apps](../system/README.md#the-apps), unless you
+Shows the time in large digits and the next alarm under it, and has a wake-up time for
+each day of the week. It is the first of the [apps](../system/README.md#the-apps), unless you
 choose another order, so it is on screen when the device starts.
 
 - **Yellow**: turns the alarm on or off. The wake-up times are kept.
-- **Wheel**: shows the weather of later hours. Turn it back to return.
 - **Long button**: opens the settings, a wake-up time for each day and the ringtone. It
-  starts on today.
+  starts on today. The part that the wheel changes is underlined.
   - **Wheel**: choose a day. **Long button**: set its hour, then its minutes.
   - Turning the hour above 23 or below 0 turns the alarm off for that day.
   - **Wheel** after Sunday: the ringtone. Press the **long button**, then turn the
@@ -25,15 +24,6 @@ choose another order, so it is on screen when the device starts.
   - If nobody stops it, it stops after 15 minutes.
 - If a wake-up time passes while the device is off, or if you set it after it has
   passed, the alarm waits for the next day.
-
-## The weather
-
-- Next to the date: the day's sky, and its lowest and highest temperatures. Next to the
-  time: seven hours, starting with the current hour. When you come back to the clock, it
-  shows the current hour again.
-- It comes from Open-Meteo every hour, for the device's place (see the
-  [system app](../system/README.md#where-the-device-is)). Nothing shows until the first
-  forecast arrives.
 
 ## The time
 
