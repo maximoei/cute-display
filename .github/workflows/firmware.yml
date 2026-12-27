@@ -22,6 +22,9 @@ jobs:
       - uses: esp-rs/xtensa-toolchain@ec6d36527049a7f4fb2cb0c1a644668c1bb8a2a4 # v1.7.0
         with:
           buildtargets: esp32s3
+          # From 1.99, the libclang that comes with it is 22, with which bindgen 0.71 leaves
+          # ESP-IDF's structs without their fields.
+          version: "1.98.1.0"
           ldproxy: true
 
       - name: Install espflash
