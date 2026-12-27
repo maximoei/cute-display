@@ -12,6 +12,9 @@ What changes from one release to the next, for people who own the clock.
   thing at a time. The look stays full until you change it.
 - [System](docs/apps/system/README.md): the screen can be white on black, always or only
   at night, from 22:30 to 7:00.
+- [Alarm clock](docs/apps/alarm/README.md#the-morning-update): after you stop the alarm,
+  the clock can play a spoken morning update, a sound that a home automation server on
+  your network prepares. It is off until you set it up.
 
 ## 2026.10.1
 

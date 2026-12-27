@@ -31,8 +31,8 @@ impl Files for FakeFiles {
         Ok(self.file(name).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
-    fn write(&self, name: &str, text: &str) -> Result<(), Unavailable> {
-        self.put(name, text);
+    fn write_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), Unavailable> {
+        self.put(name, bytes);
         Ok(())
     }
 
@@ -59,6 +59,9 @@ pub fn check_contract(files: &impl Files) {
     assert_eq!(files.read("alarm.conf"), Ok(Some("on = yes\n".into())));
     assert_eq!(files.read_bytes("alarm.conf", 5, 3), Ok(Some(b"yes".to_vec())));
     assert_eq!(files.read_bytes("alarm.conf", 5, 100), Ok(Some(b"yes\n".to_vec())), "fewer towards the end");
+
+    assert_eq!(files.write_bytes("update.mp3", &[0xff, 0xfb, 0]), Ok(()));
+    assert_eq!(files.read_bytes("update.mp3", 0, 10), Ok(Some(vec![0xff, 0xfb, 0])), "bytes that are not text");
 
     for name in ["ringtones/Zen.mp3", "ringtones/Lost Ark.mp3", "ringtones/old/Bell.mp3"] {
         assert_eq!(files.write(name, "ID3"), Ok(()));

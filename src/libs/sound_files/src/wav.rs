@@ -32,11 +32,13 @@ pub(crate) struct WavSamples {
     used: usize,
     read_to: u64,
     played_this_round: bool,
+    repeats: bool,
+    ended: bool,
 }
 
 impl WavSamples {
-    pub(crate) fn new(files: Box<dyn Files>, name: String) -> Self {
-        Self { files, name, layout: None, bytes: Vec::new(), used: 0, read_to: 0, played_this_round: false }
+    pub(crate) fn new(files: Box<dyn Files>, name: String, repeats: bool) -> Self {
+        Self { files, name, layout: None, bytes: Vec::new(), used: 0, read_to: 0, played_this_round: false, repeats, ended: false }
     }
 
     fn layout(&mut self) -> Result<Layout, String> {
@@ -92,6 +94,10 @@ impl WavSamples {
             if !self.played_this_round {
                 return Err("no samples in it".into());
             }
+            if !self.repeats {
+                self.ended = true;
+                return Ok(());
+            }
             self.bytes.clear();
             self.read_to = layout.samples_start;
             self.played_this_round = false;
@@ -105,10 +111,10 @@ impl WavSamples {
 
 impl WavSamples {
     /// From -1 to 1; `None` once the file cannot be read or contains no samples it can
-    /// play.
+    /// play, or at its end if it does not repeat.
     pub(crate) fn next_sample(&mut self) -> Option<f32> {
         match self.next_frame() {
-            Ok(frame) => Some(frame),
+            Ok(frame) => frame,
             Err(reason) => {
                 log::warn!("sound: {}: {reason}", self.name);
                 None
@@ -120,20 +126,23 @@ impl WavSamples {
         self.layout.map_or(0, |layout| layout.sample_rate_hz)
     }
 
-    /// With its channels mixed.
+    /// With its channels mixed; `None` at the end, if it does not repeat.
     #[inline]
-    fn next_frame(&mut self) -> Result<f32, String> {
+    fn next_frame(&mut self) -> Result<Option<f32>, String> {
         let layout = self.layout()?;
         let frame_bytes = layout.frame_bytes();
         while self.bytes.len() - self.used < frame_bytes {
             self.read_on_or_round_again(layout)?;
+            if self.ended {
+                return Ok(None);
+            }
         }
         let frame = self.bytes.get(self.used..self.used + frame_bytes).ok_or("a frame cut short")?;
         let (samples, _) = frame.as_chunks::<BYTES_PER_SAMPLE>();
         let sum: i32 = samples.iter().map(|&sample| i32::from(i16::from_le_bytes(sample))).sum();
         self.used += frame_bytes;
         self.played_this_round = true;
-        Ok(sum as f32 / (layout.channels as f32 * f32::from(i16::MAX)))
+        Ok(Some(sum as f32 / (layout.channels as f32 * f32::from(i16::MAX))))
     }
 }
 
@@ -195,6 +204,14 @@ pub(crate) mod tests {
 
     fn recording_of(contents: &[u8]) -> Recording {
         Recording::new(Box::new(FakeFiles::with("sounds/tone.wav", contents)), "sounds/tone.wav".into(), RATE)
+    }
+
+    #[test]
+    fn a_wav_played_once_ends() {
+        let file = wav(1, RATE, 16, &vec![vec![1000]; 500]);
+        let files = FakeFiles::with("sounds/tone.wav", file);
+        let played = Recording::once(Box::new(files), "sounds/tone.wav".into(), RATE).take(5_000).count();
+        assert!((499..=501).contains(&played), "{played}");
     }
 
     fn frequency_hz(samples: &[i16]) -> f32 {

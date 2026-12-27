@@ -41,6 +41,37 @@ With the [look](../system/README.md#settings) set to minimal, the clock shows on
 time and the next alarm, without the weather. The settings show one row at a time, and
 the part that the wheel changes is underlined. The controls are the same.
 
+## The morning update
+
+A sound that plays once after you stop the alarm, for example a spoken update with the
+weather and the trains. The device does not make it: a server that you choose, such as
+Home Assistant, prepares it. Without `morning-update.conf` there is no update.
+
+- The device tells the server its next alarm 10 seconds after a change, and tries again
+  every 5 minutes if there is no answer.
+- It asks for the sound 2 minutes before the alarm, then every 20 seconds until it gets
+  it.
+- The sound plays when you stop the alarm with the buttons, not when you snooze it or
+  when the alarm stops by itself.
+- **Yellow** or **long button**: stop the update.
+- If the server does not answer in time, the update does not play. The alarm rings
+  all the same.
+
+`cute-display/apps/alarm/morning-update.conf` sets it up. You write it, then restart the
+device:
+
+```
+next_alarm_url = https://example.org/alarm?next={next_alarm}
+sound_url = https://example.org/{date}.mp3
+volume = 70
+```
+
+- `next_alarm_url`: the device opens it to tell its next alarm. `{next_alarm}` becomes
+  the local time, such as `2027-01-04T07:05:00`, or `none` when the alarm is off.
+- `sound_url`: an MP3 file of at most 2 MB. `{date}`, which you can leave out, becomes
+  the day of the alarm, such as `2027-01-04`.
+- `volume`: from 0 to 100. It is 70 if you leave it out.
+
 ## The time
 
 - It is set from the Internet once a day, over the Wi-Fi in `cute-display/wifi.conf`
@@ -58,5 +89,7 @@ the part that the wheel changes is underlined. The controls are the same.
 
 ## Configuration
 
+- `cute-display/apps/alarm/morning-update.conf`: the
+  [morning update](#the-morning-update). You write it.
 - `cute-display/apps/alarm/alarm.conf`: the wake-up times and the ringtone. The device
   writes it. Without a card, they are kept only until the power goes off.

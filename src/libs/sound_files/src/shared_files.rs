@@ -22,8 +22,8 @@ impl Files for SharedFiles {
         self.with(|files| files.read(name))
     }
 
-    fn write(&self, name: &str, text: &str) -> Result<(), Unavailable> {
-        self.with(|files| files.write(name, text))
+    fn write_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), Unavailable> {
+        self.with(|files| files.write_bytes(name, bytes))
     }
 
     fn read_bytes(&self, name: &str, offset: u64, max_bytes: usize) -> Result<Option<Vec<u8>>, Unavailable> {

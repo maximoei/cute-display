@@ -103,6 +103,8 @@ struct Inner {
     phase: Phase,
     last_reading: Option<LocalTime>,
     sounding: bool,
+    stopped_by_hand: bool,
+    woken: bool,
     revision: u64,
     store: Box<dyn AlarmSettingsStore>,
     ringer: Box<dyn Ringer>,
@@ -116,7 +118,7 @@ impl AlarmClock {
     pub fn new(mut store: Box<dyn AlarmSettingsStore>, ringer: Box<dyn Ringer>, foreground: Foreground) -> Self {
         let settings = store.load().unwrap_or_default();
         let (phase, last_reading) = (Phase::Waiting, None);
-        let inner = Inner { settings, phase, last_reading, sounding: false, revision: 0, store, ringer, foreground };
+        let inner = Inner { settings, phase, last_reading, sounding: false, stopped_by_hand: false, woken: false, revision: 0, store, ringer, foreground };
         Self(Arc::new(Mutex::new(inner)))
     }
 
@@ -191,7 +193,18 @@ impl AlarmClock {
         let mut inner = self.lock();
         if let Phase::Ringing { .. } | Phase::Snoozed { .. } = inner.phase {
             inner.enter(Phase::Waiting);
+            inner.stopped_by_hand = true;
         }
+    }
+
+    /// True once after a person stopped the alarm, when the ringtone is silent.
+    pub fn take_woken(&self) -> bool {
+        std::mem::take(&mut self.lock().woken)
+    }
+
+    /// The next one of the schedule, whatever rings or snoozes now.
+    pub fn next_alarm(&self) -> Option<LocalTime> {
+        self.lock().next_alarm()
     }
 
     pub fn snooze(&self) {
@@ -240,6 +253,7 @@ impl AlarmClock {
             Phase::Snoozed { .. } => {}
         }
         inner.sound();
+        inner.woken |= std::mem::take(&mut inner.stopped_by_hand);
     }
 
     fn change_settings(&self, change: impl FnOnce(&mut AlarmSettings)) {

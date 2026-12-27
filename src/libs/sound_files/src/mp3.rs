@@ -24,13 +24,15 @@ pub(crate) struct Mp3Samples {
     read_to: u64,
     read_whole: bool,
     decoded_this_round: bool,
+    repeats: bool,
+    ended: bool,
     pcm: Vec<f32>,
     frame: FrameFormat,
     next_sample: usize,
 }
 
 impl Mp3Samples {
-    pub(crate) fn new(files: Box<dyn Files>, name: String) -> Self {
+    pub(crate) fn new(files: Box<dyn Files>, name: String, repeats: bool) -> Self {
         Self {
             files,
             name,
@@ -41,6 +43,8 @@ impl Mp3Samples {
             read_to: 0,
             read_whole: false,
             decoded_this_round: false,
+            repeats,
+            ended: false,
             pcm: vec![0.0; MAX_SAMPLES_PER_FRAME],
             frame: FrameFormat::default(),
             next_sample: 0,
@@ -55,6 +59,10 @@ impl Mp3Samples {
             if self.unused() == 0 {
                 if !self.decoded_this_round {
                     return Err("no MP3 in it".into());
+                }
+                if !self.repeats {
+                    self.ended = true;
+                    return Ok(());
                 }
                 self.rewind();
                 continue;
@@ -114,11 +122,15 @@ impl Mp3Samples {
 }
 
 impl Mp3Samples {
-    /// From -1 to 1; `None` once the file cannot be read or contains no MP3.
+    /// From -1 to 1; `None` once the file cannot be read or contains no MP3, or at its end
+    /// if it does not repeat.
     pub(crate) fn next_sample(&mut self) -> Option<f32> {
         while self.next_sample >= self.frame.samples {
             if let Err(reason) = self.decode_frame() {
                 log::warn!("sound: {}: {reason}", self.name);
+                return None;
+            }
+            if self.ended {
                 return None;
             }
         }
@@ -189,6 +201,13 @@ mod tests {
         let half_a_second = RATE as usize / 2;
         let played = recording_of(Some(STEREO_440_HZ)).take(3 * half_a_second).count();
         assert_eq!(played, 3 * half_a_second);
+    }
+
+    #[test]
+    fn an_mp3_played_once_ends() {
+        let files = FakeFiles::with("sounds/tone.mp3", STEREO_440_HZ);
+        let played = Recording::once(Box::new(files), "sounds/tone.mp3".into(), RATE).take(10 * RATE as usize).count();
+        assert!((RATE as usize / 5..2 * RATE as usize).contains(&played), "{played}");
     }
 
     #[test]

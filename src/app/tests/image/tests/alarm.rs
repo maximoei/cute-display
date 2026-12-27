@@ -1,6 +1,6 @@
 use hal::light::{Brightness, DimmableLight};
 
-use crate::bench::{eventually, let_the_speaker_settle, Image, Setup, ALARM_CONF, GENERAL_CONF, MINUTE};
+use crate::bench::{eventually, let_the_speaker_settle, Image, Setup, ALARM_CONF, GENERAL_CONF, MINUTE, MORNING_UPDATE_CONF};
 
 /// Weather in the foreground, an alarm at seven on Saturday morning, the RTC at six.
 fn waking_at_seven() -> Image {
@@ -91,4 +91,33 @@ fn a_wake_up_time_set_with_the_controls_is_kept_on_the_card_and_rings() {
     image.advance(60 * MINUTE);
     assert_eq!(image.screen_line("alarm").as_deref(), Some("alarm Good morning!"));
     assert!(eventually(|| image.speaker.sounds_heard() > 0), "it rings");
+}
+
+#[test]
+fn a_spoken_update_is_asked_for_before_the_alarm_and_plays_once_when_the_alarm_is_stopped() {
+    const REPORT: &str = "https://home/alarm?next=";
+    const SOUND: &str = "https://home/sounds/";
+    let speech = include_bytes!("../../../../libs/sound_files/testdata/a1000-mono-22050.mp3").as_slice();
+    let setup = Setup::default()
+        .with_file(GENERAL_CONF, "time_zone = UTC0\napps = alarm\n")
+        .with_file(ALARM_CONF, "enabled = yes\nsaturday = 07:00\n")
+        .with_file(MORNING_UPDATE_CONF, "next_alarm_url = https://home/alarm?next={next_alarm}\nsound_url = https://home/sounds/{date}.mp3\n")
+        .with_wifi();
+    let image = Image::start(Setup { http: setup.http.clone().answering(REPORT, "").answering(SOUND, speech), ..setup });
+    let asked = |start: &str| image.http.asked().into_iter().filter(|url| url.starts_with(start)).collect::<Vec<_>>();
+
+    image.advance(MINUTE);
+    assert!(eventually(|| asked(REPORT) == ["https://home/alarm?next=2026-09-26T07:00:00"]), "{:?}", asked(REPORT));
+    image.advance(55 * MINUTE);
+    assert!(asked(SOUND).is_empty(), "too early at 06:56");
+    image.advance(3 * MINUTE);
+    assert!(eventually(|| asked(SOUND) == ["https://home/sounds/2026-09-26.mp3"]), "{:?}", asked(SOUND));
+
+    image.advance(MINUTE);
+    assert_eq!(image.screen_line("alarm").as_deref(), Some("alarm Good morning!"));
+    assert!(eventually(|| image.speaker.sounds_heard() > 0), "it rings");
+    let_the_speaker_settle();
+    let rung = image.speaker.sounds_started();
+    image.hold_yellow_and_long_buttons();
+    assert!(eventually(|| image.speaker.sounds_started() > rung), "the update follows the alarm");
 }

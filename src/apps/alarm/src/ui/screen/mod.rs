@@ -18,6 +18,7 @@ use ui::Screen;
 pub use ui_state::{AlarmUiState, ClockPage, SettingRow, SettingsPage};
 
 use crate::domain::alarm_clock::{AlarmClock, AlarmState, Ringtone, SNOOZE};
+use crate::domain::morning_update::MorningUpdate;
 
 const FIRST_TIME: Option<TimeOfDay> = TimeOfDay::new(7, 0);
 const RINGTONE_ROW: usize = Weekday::ALL.len();
@@ -42,6 +43,7 @@ pub struct AlarmScreen {
     alarm: AlarmClock,
     clock: Clock,
     weather: Weather,
+    update: Option<MorningUpdate>,
     mode: Mode,
     hours_ahead: usize,
     /// The values to choose from, read when the choice opens.
@@ -50,7 +52,15 @@ pub struct AlarmScreen {
 
 impl AlarmScreen {
     pub fn new(alarm: AlarmClock, clock: Clock, weather: Weather) -> Self {
-        Self { alarm, clock, weather, mode: Mode::Clock, hours_ahead: 0, ringtones: Vec::new() }
+        Self { alarm, clock, weather, update: None, mode: Mode::Clock, hours_ahead: 0, ringtones: Vec::new() }
+    }
+
+    pub(crate) fn with_morning_update(self, update: Option<MorningUpdate>) -> Self {
+        Self { update, ..self }
+    }
+
+    fn speaks(&self) -> bool {
+        self.update.as_ref().is_some_and(MorningUpdate::is_playing)
     }
 
     fn clock_page(&self) -> ClockPage {
@@ -66,6 +76,7 @@ impl AlarmScreen {
         let hint = match self.alarm.state() {
             AlarmState::Ringing => format!("long: snooze {} min   hold yellow and long: stop", SNOOZE.as_secs() / 60),
             AlarmState::Snoozed { .. } => "hold yellow and long: stop".into(),
+            AlarmState::Waiting { .. } if self.speaks() => "yellow or long: stop the morning update".into(),
             AlarmState::Waiting { .. } => "yellow: alarm on/off   long: settings   wheel: hours".into(),
         };
         ClockPage {
@@ -279,13 +290,16 @@ impl Screen for AlarmScreen {
     fn version(&self) -> u64 {
         let minute = self.clock.now().map_or(0, |now| now.seconds_since_epoch().div_euclid(60));
         let mut hasher = DefaultHasher::new();
-        (self.alarm.revision(), self.weather.report().revision, minute).hash(&mut hasher);
+        (self.alarm.revision(), self.weather.report().revision, minute, self.speaks()).hash(&mut hasher);
         hasher.finish()
     }
 
     fn on_input(&mut self, input: Input) {
         if !matches!(self.alarm.state(), AlarmState::Waiting { .. }) {
             self.mode = Mode::Clock;
+        } else if let (true, Some(update), Input::Press(Button::Yellow | Button::Long)) = (self.speaks(), &self.update, input) {
+            update.silence();
+            return;
         }
         match self.mode.clone() {
             Mode::Clock => self.on_clock_input(input),
@@ -337,6 +351,7 @@ fn day_from(now: LocalTime, then: LocalTime) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
     use domain::apps::Foreground;
@@ -344,7 +359,7 @@ mod tests {
     use domain::clock::TimeKeeper;
     use domain::fetch::Unavailable;
     use domain::place::{CompassPoint, Place};
-    use domain::time::UtcTime;
+    use domain::time::{LocalTime, UtcTime};
     use domain_testing::place::{paris, StubPlace};
     use domain_testing::time::FakeTimeKeeper;
     use forecast::{
@@ -354,6 +369,7 @@ mod tests {
 
     use super::*;
     use crate::domain::alarm_clock::{AlarmSettings, AlarmSettingsStore, Ringer, Volume};
+    use crate::domain::morning_update::{UpdatePlayer, UpdateSource};
 
     struct StubAlarmSettingsStore;
     impl AlarmSettingsStore for StubAlarmSettingsStore {
@@ -740,5 +756,52 @@ mod tests {
         bench.at(UtcTime::from_unix_seconds(saturday_at_seven().unix_seconds() + 60));
         assert_eq!(bench.clock_page().hint, format!("long: snooze {} min   hold yellow and long: stop", SNOOZE.as_secs() / 60));
         assert_eq!(bench.clock_page().alarm, "Good morning!");
+    }
+
+    /// Its sound plays until it is silenced.
+    #[derive(Clone, Default)]
+    struct FakeSpeech(Arc<AtomicBool>);
+
+    impl UpdatePlayer for FakeSpeech {
+        fn play(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+
+        fn silence(&mut self) {
+            self.0.store(false, Ordering::Relaxed);
+        }
+
+        fn is_playing(&self) -> bool {
+            self.0.load(Ordering::Relaxed)
+        }
+    }
+
+    struct DummyUpdateSource;
+
+    impl UpdateSource for DummyUpdateSource {
+        fn report(&mut self, _next_alarm: Option<LocalTime>) -> Result<(), Unavailable> {
+            Ok(())
+        }
+
+        fn fetch(&mut self, _alarm: LocalTime) -> Result<(), Unavailable> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn while_the_morning_update_plays_yellow_and_long_only_stop_it() {
+        for button in [Button::Yellow, Button::Long] {
+            let mut bench = Bench::new();
+            let mut speech = FakeSpeech::default();
+            let update = MorningUpdate::new(Box::new(DummyUpdateSource), Box::new(speech.clone()));
+            bench.screen = AlarmScreen::new(bench.alarm.clone(), bench.clock.clone(), bench.weather.clone()).with_morning_update(Some(update));
+            speech.play();
+            assert_eq!(bench.clock_page().hint, "yellow or long: stop the morning update");
+            bench.press(button);
+            assert!(!speech.is_playing());
+            assert!(bench.shows_clock(), "the settings stay closed");
+            assert_eq!(bench.clock_page().alarm, "Alarm off", "and the alarm is not switched on");
+            assert_eq!(bench.clock_page().hint, "yellow: alarm on/off   long: settings   wheel: hours");
+        }
     }
 }

@@ -7,20 +7,21 @@ use crate::wav::WavSamples;
 const RIFF_HEADER_BYTES: usize = 12;
 
 /// A file's samples at the file's own rate, with its channels mixed, at full scale,
-/// repeated without end. An enum, not a boxed trait object, because a call through a vtable
+/// repeated without end unless it plays once. An enum, not a boxed trait object, because a call through a vtable
 /// for every sample is costly on the speaker's thread.
 enum Decoder {
     Mp3(Mp3Samples),
     Wav(WavSamples),
 }
 
-/// A sound file, MP3 or WAV depending on its content, repeated without end, in mono, at the
+/// A sound file, MP3 or WAV depending on its content, repeated without end or played once, in mono, at the
 /// speaker's rate and at full scale, decoded while it plays. It ends when the file cannot
 /// be read or contains no sound that it can play.
 pub struct Recording {
     decoded: Option<Decoder>,
     files: Option<Box<dyn Files>>,
     name: String,
+    repeats: bool,
     sample_rate_hz: u32,
     /// Where the next sample falls between `before` and `after`, two samples of the file.
     phase: f32,
@@ -34,15 +35,24 @@ pub struct Recording {
 impl Recording {
     /// Reads nothing yet: the file is read while it plays, on the thread that plays it.
     pub fn new(files: Box<dyn Files>, name: String, sample_rate_hz: u32) -> Self {
-        Self { decoded: None, files: Some(files), name, sample_rate_hz, phase: 1.0, file_rate_hz: 0, step: 1.0, before: 0.0, after: 0.0 }
+        Self::playing(files, name, sample_rate_hz, true)
+    }
+
+    /// Ends at the end of the file.
+    pub fn once(files: Box<dyn Files>, name: String, sample_rate_hz: u32) -> Self {
+        Self::playing(files, name, sample_rate_hz, false)
+    }
+
+    fn playing(files: Box<dyn Files>, name: String, sample_rate_hz: u32, repeats: bool) -> Self {
+        Self { decoded: None, files: Some(files), name, repeats, sample_rate_hz, phase: 1.0, file_rate_hz: 0, step: 1.0, before: 0.0, after: 0.0 }
     }
 
     /// Reads the start of the file once, to know how to decode it.
     fn open(&mut self) {
         if let Some(files) = self.files.take() {
             self.decoded = match files.read_bytes(&self.name, 0, RIFF_HEADER_BYTES) {
-                Ok(Some(start)) if is_wav(&start) => Some(Decoder::Wav(WavSamples::new(files, self.name.clone()))),
-                Ok(_) => Some(Decoder::Mp3(Mp3Samples::new(files, self.name.clone()))),
+                Ok(Some(start)) if is_wav(&start) => Some(Decoder::Wav(WavSamples::new(files, self.name.clone(), self.repeats))),
+                Ok(_) => Some(Decoder::Mp3(Mp3Samples::new(files, self.name.clone(), self.repeats))),
                 Err(unavailable) => {
                     log::warn!("sound: {}: {unavailable}", self.name);
                     None

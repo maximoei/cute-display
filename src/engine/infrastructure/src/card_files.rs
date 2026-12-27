@@ -26,9 +26,9 @@ impl<S: FileStorage + Send> Files for CardFiles<S> {
         Ok(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
-    fn write(&self, name: &str, text: &str) -> Result<(), Unavailable> {
+    fn write_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), Unavailable> {
         let path = self.path(name);
-        self.storage.write(&path, text.as_bytes()).map_err(|fault| Unavailable(format!("{path}: {fault}")))
+        self.storage.write(&path, bytes).map_err(|fault| Unavailable(format!("{path}: {fault}")))
     }
 
     fn read_bytes(&self, name: &str, offset: u64, max_bytes: usize) -> Result<Option<Vec<u8>>, Unavailable> {
@@ -52,7 +52,7 @@ impl Files for UnreachableCard {
         Err(Unavailable(format!("{name}: no SD card ({})", self.0)))
     }
 
-    fn write(&self, name: &str, _: &str) -> Result<(), Unavailable> {
+    fn write_bytes(&self, name: &str, _: &[u8]) -> Result<(), Unavailable> {
         Err(Unavailable(format!("{name}: no SD card ({})", self.0)))
     }
 

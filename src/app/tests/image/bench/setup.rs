@@ -11,6 +11,7 @@ pub const SATURDAY_AT_SIX: DateTime = DateTime { year: 2026, month: 9, day: 26, 
 pub const GENERAL_CONF: &str = "cute-display/general.conf";
 pub const WIFI_CONF: &str = "cute-display/wifi.conf";
 pub const ALARM_CONF: &str = "cute-display/apps/alarm/alarm.conf";
+pub const MORNING_UPDATE_CONF: &str = "cute-display/apps/alarm/morning-update.conf";
 pub const ZEN_CONF: &str = "cute-display/apps/zen/zen.conf";
 pub const TIMER_CONF: &str = "cute-display/apps/timer/timer.conf";
 pub const BREATHE_CONF: &str = "cute-display/apps/breathe/breathe.conf";
