@@ -73,12 +73,12 @@ fn value_of<T: Copy>(values: &[(T, &str)], name: Option<&str>) -> Option<T> {
 }
 
 fn brightness_of(text: &str) -> Option<BacklightBrightness> {
-    let percent = text.strip_suffix('%')?.trim().parse().ok()?;
-    (1..=100).contains(&percent).then(|| BacklightBrightness::percent(percent))
+    let percent: f32 = text.strip_suffix('%')?.trim().parse().ok()?;
+    (0.0..=100.0).contains(&percent).then(|| BacklightBrightness::tenths_of_percent((percent * 10.0).round() as u16))
 }
 
 fn encode(record: &SettingsRecord) -> String {
-    let brightness = format!("{}%", record.backlight_brightness.as_percent());
+    let brightness = record.backlight_brightness.to_string();
     ConfText::render(&[
         (BACKLIGHT, name_of(&BACKLIGHT_VALUES, record.backlight)),
         (BACKLIGHT_BRIGHTNESS, &brightness),
@@ -114,6 +114,16 @@ mod tests {
     }
 
     #[test]
+    fn every_brightness_comes_back_as_it_was_saved() {
+        let mut file = SettingsFile::new(FakeFileStorage::default());
+        for tenths in 0..=1000 {
+            let record = SettingsRecord { backlight_brightness: BacklightBrightness::tenths_of_percent(tenths), ..Default::default() };
+            file.save(&record);
+            assert_eq!(file.load(), Some(record));
+        }
+    }
+
+    #[test]
     fn the_file_is_named_settings_conf() {
         let storage = FakeFileStorage::default();
         SettingsFile::new(storage.clone()).save(&SettingsRecord::default());
@@ -127,14 +137,14 @@ mod tests {
 
     #[test]
     fn a_damaged_line_loses_only_its_own_setting() {
-        let storage = FakeFileStorage::with(FILE_NAME, "backlight = forever\nbacklight_brightness = 0%\n# a comment\nreading_lamp = 50%\nvolume = 11\n");
+        let storage = FakeFileStorage::with(FILE_NAME, "backlight = forever\nbacklight_brightness = 101%\n# a comment\nreading_lamp = 50%\nvolume = 11\n");
         let record = SettingsFile::new(storage).load();
         assert_eq!(record, Some(SettingsRecord { reading_lamp: ReadingLamp::FiftyPercent, ..Default::default() }));
     }
 
     #[test]
     fn the_file_is_readable_by_a_person() {
-        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, backlight_brightness: BacklightBrightness::percent(1), reading_lamp: ReadingLamp::ThirtyPercent });
-        assert_eq!(text, "backlight = 30s\nbacklight_brightness = 1%\nreading_lamp = 30%\n");
+        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, backlight_brightness: BacklightBrightness::tenths_of_percent(3), reading_lamp: ReadingLamp::ThirtyPercent });
+        assert_eq!(text, "backlight = 30s\nbacklight_brightness = 0.3%\nreading_lamp = 30%\n");
     }
 }

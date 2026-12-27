@@ -4,17 +4,28 @@ use std::time::Instant;
 use crate::settings::{BacklightDuration, Settings};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Level(u8);
+pub struct Level {
+    tenths_of_percent: u16,
+}
 
 impl Level {
-    pub const OFF: Self = Self(0);
+    pub const OFF: Self = Self::tenths_of_percent(0);
 
     pub const fn percent(percent: u8) -> Self {
-        Self(if percent > 100 { 100 } else { percent })
+        Self::tenths_of_percent(percent as u16 * 10)
     }
 
+    pub const fn tenths_of_percent(tenths: u16) -> Self {
+        Self { tenths_of_percent: if tenths > 1000 { 1000 } else { tenths } }
+    }
+
+    /// Rounded up, so that only `OFF` is 0 %.
     pub fn as_percent(self) -> u8 {
-        self.0
+        self.tenths_of_percent.div_ceil(10) as u8
+    }
+
+    pub fn as_tenths_of_percent(self) -> u16 {
+        self.tenths_of_percent
     }
 }
 
@@ -163,6 +174,18 @@ mod tests {
             lighting.refresh(start);
         }
         assert_eq!(backlight.levels(), [20, 1, 100]);
+    }
+
+    #[test]
+    fn a_backlight_at_0_percent_is_off_until_a_light_is_wanted() {
+        let (lighting, settings, backlight, _) = lighting();
+        let start = Instant::now();
+        lighting.touched(start);
+        settings.try_backlight_brightness(BacklightBrightness::percent(0));
+        lighting.refresh(start);
+        lighting.shine_at_least(Level::percent(60));
+        lighting.refresh(start);
+        assert_eq!(backlight.levels(), [20, 0, 60]);
     }
 
     #[test]

@@ -8,7 +8,7 @@ What changes from one release to the next, for people who own the clock.
 - The clock shows only the time and the next alarm. The settings and the menu show one
   thing at a time.
 - The backlight stays on unless you choose otherwise, and its brightness can be set from
-  1 to 100 %.
+  0 (off) to 100 %, in steps of 0.1 % up to 2 %.
 
 ## 2026.10.1
 

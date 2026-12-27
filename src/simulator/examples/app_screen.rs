@@ -327,7 +327,7 @@ fn main() -> std::io::Result<()> {
             shell.on_sample(&ControlsSample { detents: -3, ..Default::default() }, core::time::Duration::ZERO);
             let press = ButtonSample { presses: 1, held: false };
             shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
-            shell.on_sample(&ControlsSample { detents: -19, ..Default::default() }, core::time::Duration::ZERO);
+            shell.on_sample(&ControlsSample { detents: -35, ..Default::default() }, core::time::Duration::ZERO);
         }
         "weather" => foreground.bring_to_front(weather::ID),
         "radar" => {

@@ -1,4 +1,4 @@
-use hal::light::DimmableLight;
+use hal::light::{Brightness, DimmableLight};
 
 use crate::bench::{Image, Setup, GENERAL_CONF, MINUTE, SETTINGS_CONF};
 
@@ -24,11 +24,11 @@ fn the_backlight_brightness_is_seen_at_once_and_kept_after_a_restart() {
     image.click_wheel();
     image.turn_wheel(2);
     image.press_long_button();
-    image.turn_wheel(-19);
-    assert_eq!(image.front_light.brightness().as_percent(), 1);
+    image.turn_wheel(-35);
+    assert_eq!(image.front_light.brightness(), Brightness::tenths_of_percent(3));
     image.press_long_button();
-    assert!(image.file(SETTINGS_CONF).is_some_and(|conf| conf.contains("backlight_brightness = 1%")), "{:?}", image.file(SETTINGS_CONF));
+    assert!(image.file(SETTINGS_CONF).is_some_and(|conf| conf.contains("backlight_brightness = 0.3%")), "{:?}", image.file(SETTINGS_CONF));
     let restarted = image.restart();
     restarted.advance(MINUTE);
-    assert_eq!(restarted.front_light.brightness().as_percent(), 1);
+    assert_eq!(restarted.front_light.brightness(), Brightness::tenths_of_percent(3));
 }

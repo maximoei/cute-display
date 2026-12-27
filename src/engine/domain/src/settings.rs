@@ -1,3 +1,4 @@
+use core::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -58,51 +59,65 @@ impl ReadingLamp {
     }
 }
 
-/// How bright the backlight is while it is on: never off, from 1 to 100 %.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BacklightBrightness(u8);
+/// How bright the backlight is while it is on. At 0 %, the screen stays dark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BacklightBrightness {
+    tenths_of_percent: u16,
+}
 
 impl BacklightBrightness {
-    /// Up to here the steps are of 1 %, because the eye sees small changes in a dim light.
-    const FINE_UP_TO: u8 = 20;
-    const COARSE_STEP: u8 = 5;
+    const FULL: u16 = 1000;
 
-    pub fn percent(percent: u8) -> Self {
-        Self(percent.clamp(1, 100))
+    pub const fn percent(percent: u8) -> Self {
+        Self::tenths_of_percent(percent as u16 * 10)
     }
 
-    pub fn as_percent(self) -> u8 {
-        self.0
+    pub const fn tenths_of_percent(tenths: u16) -> Self {
+        Self { tenths_of_percent: if tenths > Self::FULL { Self::FULL } else { tenths } }
     }
 
     pub fn level(self) -> Level {
-        Level::percent(self.0)
+        Level::tenths_of_percent(self.tenths_of_percent)
     }
 
     pub fn turned_by(self, steps: i32) -> Self {
         (0..steps.unsigned_abs().min(100)).fold(self, |brightness, _| if steps > 0 { brightness.brighter() } else { brightness.dimmer() })
     }
 
+    /// The dimmer the light, the finer the steps, because the eye sees small changes in a
+    /// dim light: 0.1 % up to 2 %, 1 % up to 20 %, then 5 %.
     fn brighter(self) -> Self {
-        let step = if self.0 < Self::FINE_UP_TO { 1 } else { Self::COARSE_STEP - self.0 % Self::COARSE_STEP };
-        Self::percent(self.0 + step)
+        let step = match self.tenths_of_percent {
+            0..20 => 1,
+            20..200 => 10,
+            _ => 50,
+        };
+        Self::tenths_of_percent((self.tenths_of_percent / step + 1) * step)
     }
 
     fn dimmer(self) -> Self {
-        let past_a_step = self.0 % Self::COARSE_STEP;
-        let step = match past_a_step {
-            _ if self.0 <= Self::FINE_UP_TO => 1,
-            0 => Self::COARSE_STEP,
-            past => past,
+        let step = match self.tenths_of_percent {
+            0..=20 => 1,
+            21..=200 => 10,
+            _ => 50,
         };
-        Self::percent(self.0 - step)
+        Self::tenths_of_percent(self.tenths_of_percent.div_ceil(step).saturating_sub(1) * step)
+    }
+}
+
+impl fmt::Display for BacklightBrightness {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (self.tenths_of_percent / 10, self.tenths_of_percent % 10) {
+            (percent, 0) => write!(f, "{percent}%"),
+            (percent, tenths) => write!(f, "{percent}.{tenths}%"),
+        }
     }
 }
 
 /// Enough to read the screen in the dark, not enough to light the room.
 impl Default for BacklightBrightness {
     fn default() -> Self {
-        Self(20)
+        Self::percent(20)
     }
 }
 
@@ -212,21 +227,34 @@ mod tests {
     }
 
     #[test]
-    fn the_brightness_goes_from_1_to_100_percent_finely_when_dim() {
-        let mut brightness = BacklightBrightness::percent(1);
-        let mut seen = vec![brightness.as_percent()];
-        while brightness.as_percent() < 100 {
+    fn the_brightness_goes_from_0_to_100_percent_in_finer_steps_when_dim() {
+        let mut brightness = BacklightBrightness::percent(0);
+        let mut seen = vec![brightness];
+        while brightness < BacklightBrightness::percent(100) {
             brightness = brightness.turned_by(1);
-            seen.push(brightness.as_percent());
+            seen.push(brightness);
         }
-        assert_eq!(seen, (1..=20).chain((25..=100).step_by(5)).collect::<Vec<u8>>());
-        let back: Vec<u8> = (0..seen.len() as i32).map(|n| brightness.turned_by(-n).as_percent()).collect();
+        let tenths = (0..20).chain((20..200).step_by(10)).chain((200..=1000).step_by(50));
+        assert_eq!(seen, tenths.map(BacklightBrightness::tenths_of_percent).collect::<Vec<_>>());
+        let back: Vec<_> = (0..seen.len() as i32).map(|n| brightness.turned_by(-n)).collect();
         assert!(back.iter().eq(seen.iter().rev()));
-        assert_eq!(brightness.turned_by(3).as_percent(), 100);
-        assert_eq!(brightness.turned_by(-1000).as_percent(), 1, "never off");
-        assert_eq!(BacklightBrightness::percent(33).turned_by(1).as_percent(), 35);
-        assert_eq!(BacklightBrightness::percent(33).turned_by(-1).as_percent(), 30);
-        assert_eq!(BacklightBrightness::percent(0).as_percent(), 1);
+        assert_eq!(brightness.turned_by(3), BacklightBrightness::percent(100));
+        assert_eq!(brightness.turned_by(-1000), BacklightBrightness::percent(0));
+        assert_eq!(BacklightBrightness::percent(0).level(), Level::OFF);
+    }
+
+    #[test]
+    fn a_brightness_between_two_steps_turns_to_the_nearest_one_in_that_direction() {
+        assert_eq!(BacklightBrightness::percent(33).turned_by(1), BacklightBrightness::percent(35));
+        assert_eq!(BacklightBrightness::percent(33).turned_by(-1), BacklightBrightness::percent(30));
+        assert_eq!(BacklightBrightness::tenths_of_percent(25).turned_by(1), BacklightBrightness::percent(3));
+        assert_eq!(BacklightBrightness::tenths_of_percent(25).turned_by(-1), BacklightBrightness::percent(2));
+    }
+
+    #[test]
+    fn a_brightness_says_its_tenths_only_when_it_has_some() {
+        let said = [0, 3, 10, 19, 1000].map(|tenths| BacklightBrightness::tenths_of_percent(tenths).to_string());
+        assert_eq!(said, ["0%", "0.3%", "1%", "1.9%", "100%"]);
     }
 
     #[test]
@@ -234,10 +262,10 @@ mod tests {
         let store = FakeSettingsStore::default();
         let settings = Settings::load(Box::new(store.clone()));
         settings.try_backlight_brightness(BacklightBrightness::percent(3));
-        assert_eq!(settings.backlight_brightness().as_percent(), 3);
+        assert_eq!(settings.backlight_brightness(), BacklightBrightness::percent(3));
         assert_eq!(Settings::load(Box::new(store.clone())).backlight_brightness(), BacklightBrightness::default());
         settings.keep();
-        assert_eq!(Settings::load(Box::new(store)).backlight_brightness().as_percent(), 3);
+        assert_eq!(Settings::load(Box::new(store)).backlight_brightness(), BacklightBrightness::percent(3));
     }
 
     #[test]

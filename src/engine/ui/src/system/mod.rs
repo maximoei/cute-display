@@ -103,8 +103,8 @@ impl SystemScreen {
                 BacklightDuration::ALL.map(|d| Choice { label: backlight_label(d).into(), current: current_if(d == current) }).into()
             }
             Setting::Brightness => {
-                let percent = self.settings.backlight_brightness().as_percent();
-                let label = if self.brightness_to_put_back.is_some() { format!("[{percent}%]") } else { format!("{percent}%") };
+                let brightness = self.settings.backlight_brightness();
+                let label = if self.brightness_to_put_back.is_some() { format!("[{brightness}]") } else { brightness.to_string() };
                 vec![Choice { label, current: Current::Yes }]
             }
             Setting::ReadingLamp => {
@@ -252,17 +252,17 @@ mod tests {
         let (mut screen, foreground, settings) = opened_from(WEATHER);
         turn_to(&mut screen, "Brightness");
         input(&mut screen, Input::Press(Button::Long));
-        input(&mut screen, Input::Turn(-19));
-        assert_eq!(settings.backlight_brightness().as_percent(), 1, "seen at once");
-        assert_eq!(current(&screen.ui_state().settings[1]), ["[1%]"]);
+        input(&mut screen, Input::Turn(-35));
+        assert_eq!(settings.backlight_brightness(), BacklightBrightness::tenths_of_percent(3), "seen at once");
+        assert_eq!(current(&screen.ui_state().settings[1]), ["[0.3%]"]);
         input(&mut screen, Input::Press(Button::Long));
-        assert_eq!(current(&screen.ui_state().settings[1]), ["1%"]);
+        assert_eq!(current(&screen.ui_state().settings[1]), ["0.3%"]);
 
         input(&mut screen, Input::Press(Button::Long));
         input(&mut screen, Input::Turn(200));
-        assert_eq!(settings.backlight_brightness().as_percent(), 100);
+        assert_eq!(settings.backlight_brightness(), BacklightBrightness::percent(100));
         input(&mut screen, Input::Press(Button::Yellow));
-        assert_eq!(settings.backlight_brightness().as_percent(), 1, "put back");
+        assert_eq!(settings.backlight_brightness(), BacklightBrightness::tenths_of_percent(3), "put back");
         assert_eq!(foreground.app(), AppId::SYSTEM);
     }
 
