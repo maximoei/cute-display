@@ -152,6 +152,9 @@ mod tests {
             started: Instant::now(),
         };
         let settings = Settings::load(Box::new(StubSettingsStore));
+        while settings.backlight() == domain::settings::BacklightDuration::Always {
+            settings.choose_next_backlight();
+        }
         let mut shell = weather_in_front(&settings);
         let backlight = Arc::new(Mutex::new(Level::OFF));
         let lighting = Lighting::new(Box::new(StubLight(backlight.clone())), Box::new(StubLight(Arc::default())), settings);

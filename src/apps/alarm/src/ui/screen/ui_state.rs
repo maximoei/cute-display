@@ -15,6 +15,8 @@ pub struct ClockPage {
     pub today: Option<DayForecast>,
     pub hours: Vec<HourForecast>,
     pub alarm: String,
+    /// The only line on the clock beside the time. `None` when no alarm is due.
+    pub short_alarm: Option<String>,
     pub hint: String,
 }
 

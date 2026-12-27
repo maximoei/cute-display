@@ -3,9 +3,6 @@ use std::time::Instant;
 
 use crate::settings::{BacklightDuration, Settings};
 
-/// Enough to read the screen in the dark, not enough to light the room.
-const BACKLIGHT_LEVEL: Level = Level::percent(20);
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Level(u8);
 
@@ -65,7 +62,7 @@ impl Lighting {
             }
         };
         let mut lights = self.lock();
-        let backlight_level = lights.wanted.max(if backlight_on { BACKLIGHT_LEVEL } else { Level::OFF });
+        let backlight_level = lights.wanted.max(if backlight_on { self.settings.backlight_brightness().level() } else { Level::OFF });
         let reading_lamp_level = lights.wanted.max(self.settings.reading_lamp().level());
 
         if lights.backlight_level != Some(backlight_level) {
@@ -88,7 +85,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::settings::{SettingsRecord, SettingsStore};
+    use crate::settings::{BacklightBrightness, SettingsRecord, SettingsStore};
 
     #[derive(Clone, Default)]
     struct StubLight(Arc<Mutex<Vec<u8>>>);
@@ -116,6 +113,9 @@ mod tests {
 
     fn lighting() -> (Lighting, Settings, StubLight, StubLight) {
         let settings = Settings::load(Box::new(StubSettingsStore));
+        while settings.backlight() != BacklightDuration::TenSeconds {
+            settings.choose_next_backlight();
+        }
         let (backlight, lamp) = (StubLight::default(), StubLight::default());
         let lighting = Lighting::new(Box::new(backlight.clone()), Box::new(lamp.clone()), settings.clone());
         (lighting, settings, backlight, lamp)
@@ -151,6 +151,18 @@ mod tests {
         }
         lighting.refresh(Instant::now() + Duration::from_secs(3600));
         assert_eq!(backlight.levels(), [20]);
+    }
+
+    #[test]
+    fn a_new_brightness_shows_while_the_backlight_is_on() {
+        let (lighting, settings, backlight, _) = lighting();
+        let start = Instant::now();
+        lighting.touched(start);
+        for percent in [1, 100] {
+            settings.try_backlight_brightness(BacklightBrightness::percent(percent));
+            lighting.refresh(start);
+        }
+        assert_eq!(backlight.levels(), [20, 1, 100]);
     }
 
     #[test]

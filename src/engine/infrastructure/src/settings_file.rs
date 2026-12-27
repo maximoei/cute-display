@@ -1,5 +1,5 @@
 use conf_text::ConfText;
-use domain::settings::{BacklightDuration, ReadingLamp, SettingsRecord, SettingsStore};
+use domain::settings::{BacklightBrightness, BacklightDuration, ReadingLamp, SettingsRecord, SettingsStore};
 use hal::storage::FileStorage;
 
 
@@ -8,6 +8,7 @@ use crate::conf_file;
 pub const FILE_NAME: &str = "settings.conf";
 
 const BACKLIGHT: &str = "backlight";
+const BACKLIGHT_BRIGHTNESS: &str = "backlight_brightness";
 const READING_LAMP: &str = "reading_lamp";
 
 const BACKLIGHT_VALUES: [(BacklightDuration, &str); 4] = [
@@ -71,9 +72,16 @@ fn value_of<T: Copy>(values: &[(T, &str)], name: Option<&str>) -> Option<T> {
     values.iter().find(|(_, n)| Some(*n) == name).map(|(value, _)| *value)
 }
 
+fn brightness_of(text: &str) -> Option<BacklightBrightness> {
+    let percent = text.strip_suffix('%')?.trim().parse().ok()?;
+    (1..=100).contains(&percent).then(|| BacklightBrightness::percent(percent))
+}
+
 fn encode(record: &SettingsRecord) -> String {
+    let brightness = format!("{}%", record.backlight_brightness.as_percent());
     ConfText::render(&[
         (BACKLIGHT, name_of(&BACKLIGHT_VALUES, record.backlight)),
+        (BACKLIGHT_BRIGHTNESS, &brightness),
         (READING_LAMP, name_of(&READING_LAMP_VALUES, record.reading_lamp)),
     ])
 }
@@ -82,6 +90,7 @@ fn decode(conf: &ConfText) -> SettingsRecord {
     let defaults = SettingsRecord::default();
     SettingsRecord {
         backlight: value_of(&BACKLIGHT_VALUES, conf.get(BACKLIGHT)).unwrap_or(defaults.backlight),
+        backlight_brightness: conf.get(BACKLIGHT_BRIGHTNESS).and_then(brightness_of).unwrap_or(defaults.backlight_brightness),
         reading_lamp: value_of(&READING_LAMP_VALUES, conf.get(READING_LAMP)).unwrap_or(defaults.reading_lamp),
     }
 }
@@ -97,7 +106,7 @@ mod tests {
         let mut file = SettingsFile::new(FakeFileStorage::default());
         for (backlight, _) in BACKLIGHT_VALUES {
             for (reading_lamp, _) in READING_LAMP_VALUES {
-                let record = SettingsRecord { backlight, reading_lamp };
+                let record = SettingsRecord { backlight, backlight_brightness: BacklightBrightness::percent(7), reading_lamp };
                 file.save(&record);
                 assert_eq!(file.load(), Some(record));
             }
@@ -118,14 +127,14 @@ mod tests {
 
     #[test]
     fn a_damaged_line_loses_only_its_own_setting() {
-        let storage = FakeFileStorage::with(FILE_NAME, "backlight = forever\n# a comment\nreading_lamp = 50%\nvolume = 11\n");
+        let storage = FakeFileStorage::with(FILE_NAME, "backlight = forever\nbacklight_brightness = 0%\n# a comment\nreading_lamp = 50%\nvolume = 11\n");
         let record = SettingsFile::new(storage).load();
-        assert_eq!(record, Some(SettingsRecord { backlight: BacklightDuration::default(), reading_lamp: ReadingLamp::FiftyPercent }));
+        assert_eq!(record, Some(SettingsRecord { reading_lamp: ReadingLamp::FiftyPercent, ..Default::default() }));
     }
 
     #[test]
     fn the_file_is_readable_by_a_person() {
-        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, reading_lamp: ReadingLamp::ThirtyPercent });
-        assert_eq!(text, "backlight = 30s\nreading_lamp = 30%\n");
+        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, backlight_brightness: BacklightBrightness::percent(1), reading_lamp: ReadingLamp::ThirtyPercent });
+        assert_eq!(text, "backlight = 30s\nbacklight_brightness = 1%\nreading_lamp = 30%\n");
     }
 }

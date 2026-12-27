@@ -7,9 +7,9 @@ use crate::shared::Shared;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BacklightDuration {
     FiveSeconds,
-    #[default]
     TenSeconds,
     ThirtySeconds,
+    #[default]
     Always,
 }
 
@@ -58,6 +58,54 @@ impl ReadingLamp {
     }
 }
 
+/// How bright the backlight is while it is on: never off, from 1 to 100 %.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BacklightBrightness(u8);
+
+impl BacklightBrightness {
+    /// Up to here the steps are of 1 %, because the eye sees small changes in a dim light.
+    const FINE_UP_TO: u8 = 20;
+    const COARSE_STEP: u8 = 5;
+
+    pub fn percent(percent: u8) -> Self {
+        Self(percent.clamp(1, 100))
+    }
+
+    pub fn as_percent(self) -> u8 {
+        self.0
+    }
+
+    pub fn level(self) -> Level {
+        Level::percent(self.0)
+    }
+
+    pub fn turned_by(self, steps: i32) -> Self {
+        (0..steps.unsigned_abs().min(100)).fold(self, |brightness, _| if steps > 0 { brightness.brighter() } else { brightness.dimmer() })
+    }
+
+    fn brighter(self) -> Self {
+        let step = if self.0 < Self::FINE_UP_TO { 1 } else { Self::COARSE_STEP - self.0 % Self::COARSE_STEP };
+        Self::percent(self.0 + step)
+    }
+
+    fn dimmer(self) -> Self {
+        let past_a_step = self.0 % Self::COARSE_STEP;
+        let step = match past_a_step {
+            _ if self.0 <= Self::FINE_UP_TO => 1,
+            0 => Self::COARSE_STEP,
+            past => past,
+        };
+        Self::percent(self.0 - step)
+    }
+}
+
+/// Enough to read the screen in the dark, not enough to light the room.
+impl Default for BacklightBrightness {
+    fn default() -> Self {
+        Self(20)
+    }
+}
+
 fn following<T: Copy + PartialEq>(all: &[T], choice: T) -> T {
     let after = all.iter().skip_while(|&&c| c != choice).nth(1);
     after.or(all.first()).copied().unwrap_or(choice)
@@ -66,6 +114,7 @@ fn following<T: Copy + PartialEq>(all: &[T], choice: T) -> T {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SettingsRecord {
     pub backlight: BacklightDuration,
+    pub backlight_brightness: BacklightBrightness,
     pub reading_lamp: ReadingLamp,
 }
 
@@ -94,6 +143,15 @@ impl Settings {
         self.record.get().reading_lamp
     }
 
+    pub fn backlight_brightness(&self) -> BacklightBrightness {
+        self.record.get().backlight_brightness
+    }
+
+    /// Shows at once, but is kept only by `keep`: a turn of the wheel is many changes.
+    pub fn try_backlight_brightness(&self, brightness: BacklightBrightness) {
+        self.record.update(|record| record.backlight_brightness = brightness);
+    }
+
     pub fn choose_next_backlight(&self) {
         self.change(|record| record.backlight = record.backlight.next());
     }
@@ -104,6 +162,10 @@ impl Settings {
 
     fn change(&self, change: impl FnOnce(&mut SettingsRecord)) {
         self.record.update(change);
+        self.keep();
+    }
+
+    pub fn keep(&self) {
         let record = self.record.get();
         match self.store.lock() {
             Ok(mut store) => store.save(&record),
@@ -133,7 +195,7 @@ mod tests {
     #[test]
     fn a_device_that_kept_nothing_starts_on_the_defaults() {
         let settings = Settings::load(Box::new(FakeSettingsStore::default()));
-        assert_eq!(settings.backlight(), BacklightDuration::TenSeconds);
+        assert_eq!(settings.backlight(), BacklightDuration::Always);
         assert_eq!(settings.reading_lamp(), ReadingLamp::Off);
     }
 
@@ -145,8 +207,37 @@ mod tests {
         settings.choose_next_reading_lamp();
 
         let reloaded = Settings::load(Box::new(store));
-        assert_eq!(reloaded.backlight(), BacklightDuration::ThirtySeconds);
+        assert_eq!(reloaded.backlight(), BacklightDuration::FiveSeconds);
         assert_eq!(reloaded.reading_lamp(), ReadingLamp::TenPercent);
+    }
+
+    #[test]
+    fn the_brightness_goes_from_1_to_100_percent_finely_when_dim() {
+        let mut brightness = BacklightBrightness::percent(1);
+        let mut seen = vec![brightness.as_percent()];
+        while brightness.as_percent() < 100 {
+            brightness = brightness.turned_by(1);
+            seen.push(brightness.as_percent());
+        }
+        assert_eq!(seen, (1..=20).chain((25..=100).step_by(5)).collect::<Vec<u8>>());
+        let back: Vec<u8> = (0..seen.len() as i32).map(|n| brightness.turned_by(-n).as_percent()).collect();
+        assert!(back.iter().eq(seen.iter().rev()));
+        assert_eq!(brightness.turned_by(3).as_percent(), 100);
+        assert_eq!(brightness.turned_by(-1000).as_percent(), 1, "never off");
+        assert_eq!(BacklightBrightness::percent(33).turned_by(1).as_percent(), 35);
+        assert_eq!(BacklightBrightness::percent(33).turned_by(-1).as_percent(), 30);
+        assert_eq!(BacklightBrightness::percent(0).as_percent(), 1);
+    }
+
+    #[test]
+    fn a_brightness_tried_is_kept_only_when_asked() {
+        let store = FakeSettingsStore::default();
+        let settings = Settings::load(Box::new(store.clone()));
+        settings.try_backlight_brightness(BacklightBrightness::percent(3));
+        assert_eq!(settings.backlight_brightness().as_percent(), 3);
+        assert_eq!(Settings::load(Box::new(store.clone())).backlight_brightness(), BacklightBrightness::default());
+        settings.keep();
+        assert_eq!(Settings::load(Box::new(store)).backlight_brightness().as_percent(), 3);
     }
 
     #[test]

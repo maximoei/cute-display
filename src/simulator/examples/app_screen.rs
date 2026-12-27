@@ -295,11 +295,39 @@ fn main() -> std::io::Result<()> {
 
     match screen {
         "alarm" => foreground.bring_to_front(alarm::ID),
+        "alarm-off" => {
+            foreground.bring_to_front(alarm::ID);
+            let press = ButtonSample { presses: 1, held: false };
+            shell.on_sample(&ControlsSample { yellow: press, ..Default::default() }, core::time::Duration::ZERO);
+        }
         "alarm-settings" => {
             foreground.bring_to_front(alarm::ID);
             let press = ButtonSample { presses: 1, held: false };
             shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
             shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
+        }
+        "alarm-days" => {
+            foreground.bring_to_front(alarm::ID);
+            let press = ButtonSample { presses: 1, held: false };
+            shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
+        }
+        "alarm-ringtone" => {
+            foreground.bring_to_front(alarm::ID);
+            let press = ButtonSample { presses: 1, held: false };
+            shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
+            shell.on_sample(&ControlsSample { detents: 3, ..Default::default() }, core::time::Duration::ZERO);
+        }
+        "system-backlight" => {
+            foreground.open_system();
+            // The list wraps: the reading lamp and the backlight come before the first app.
+            shell.on_sample(&ControlsSample { detents: -4, ..Default::default() }, core::time::Duration::ZERO);
+        }
+        "system-brightness" => {
+            foreground.open_system();
+            shell.on_sample(&ControlsSample { detents: -3, ..Default::default() }, core::time::Duration::ZERO);
+            let press = ButtonSample { presses: 1, held: false };
+            shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
+            shell.on_sample(&ControlsSample { detents: -19, ..Default::default() }, core::time::Duration::ZERO);
         }
         "weather" => foreground.bring_to_front(weather::ID),
         "radar" => {
@@ -335,7 +363,7 @@ fn main() -> std::io::Result<()> {
         "system-settings" => {
             foreground.open_system();
             // From Weather down to the reading lamp, then two steps to 30 %.
-            shell.on_sample(&ControlsSample { detents: 3, ..Default::default() }, core::time::Duration::ZERO);
+            shell.on_sample(&ControlsSample { detents: 4, ..Default::default() }, core::time::Duration::ZERO);
             let press = ButtonSample { presses: 2, held: false };
             shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
         }

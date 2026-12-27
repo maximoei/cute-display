@@ -73,6 +73,7 @@ impl AlarmScreen {
             today,
             hours,
             alarm: self.alarm_line(now),
+            short_alarm: self.short_alarm_line(now),
             hint,
         }
     }
@@ -88,6 +89,18 @@ impl AlarmScreen {
             },
             AlarmState::Waiting { next: None } if now.is_none() => "Alarm on".into(),
             AlarmState::Waiting { next: None } => "No wake-up time set".into(),
+        }
+    }
+
+    fn short_alarm_line(&self, now: Option<LocalTime>) -> Option<String> {
+        match self.alarm.state() {
+            AlarmState::Ringing => Some("GOOD MORNING".into()),
+            AlarmState::Snoozed { until } => Some(format!("SNOOZE {}", clock_time(until.time_of_day))),
+            AlarmState::Waiting { next: Some(next) } if self.alarm.schedule().enabled => {
+                let day = now.map(|now| day_from(now, next).to_uppercase()).unwrap_or_default();
+                Some(format!("{} {day}", clock_time(next.time_of_day)).trim_end().into())
+            }
+            AlarmState::Waiting { .. } => None,
         }
     }
 

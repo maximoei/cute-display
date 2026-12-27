@@ -11,8 +11,10 @@ version of Cute Display is running.
 
 ## Settings
 
-- **Backlight**: how long the screen stays lit after you use a button or the
-  wheel.
+- **Backlight**: always on, or how long the screen stays lit after you use a button or
+  the wheel.
+- **Brightness**: how bright the backlight is, from 1 to 100 %. Press the **long
+  button**, then turn the **wheel**. **Long button**: done. **Yellow**: cancel.
 - **Reading lamp**: off, 10, 30, 50 or 100 %.
 
 They are kept on the SD card in `cute-display/settings.conf`. The device writes this

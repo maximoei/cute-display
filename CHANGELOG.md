@@ -3,6 +3,13 @@
 What changes from one release to the next, for people who own the clock.
 [Releasing](docs/releasing.md) says how a release is made.
 
+## Unreleased
+
+- The clock shows only the time and the next alarm. The settings and the menu show one
+  thing at a time.
+- The backlight stays on unless you choose otherwise, and its brightness can be set from
+  1 to 100 %.
+
 ## 2026.10.1
 
 - [Zen](docs/apps/zen/README.md): plays a sound to relax or fall asleep to, for 1 to 12

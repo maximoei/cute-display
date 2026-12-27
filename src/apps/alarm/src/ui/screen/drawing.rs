@@ -1,20 +1,17 @@
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{Circle, PrimitiveStyle, Rectangle};
-use forecast::day_weather;
-use ui::big_digits;
+use embedded_graphics::primitives::Rectangle;
+use ui::clock_face;
 use ui::mark::Mark;
-use ui::text::{self, BODY, HINT, TITLE};
+use ui::one_choice::OneChoice;
 use ui::DrawWithin;
 
+use super::clock_time;
 use super::ui_state::{AlarmUiState, ClockPage, SettingsPage};
 
-const ROW_PITCH: i32 = 22;
-const DOT_DIAMETER: u32 = 8;
-const DOT_GAP: i32 = 10;
-/// "Wednesday" and a space.
-const DAY_NAME_CHARS: i32 = 10;
-const GAP: i32 = 12;
+/// The time leaves room for the alarm under it.
+const TIME_RAISED_BY: i32 = 16;
+const LINE_BELOW_CENTRE: i32 = 82;
 
 impl DrawWithin for AlarmUiState {
     fn draw_within<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, area: Rectangle) {
@@ -26,66 +23,28 @@ impl DrawWithin for AlarmUiState {
 }
 
 fn draw_clock<D: DrawTarget<Color = BinaryColor>>(page: &ClockPage, target: &mut D, area: Rectangle) {
-    let top = area.top_left.y;
-    let right = area.top_left.x + area.size.width as i32;
-    let digits_top = top + BODY.character_size.height as i32 + 2 * GAP;
-    let mut date_width = area.size.width;
-    if let Some(today) = &page.today {
-        day_weather::draw_range(target, today, Point::new(right, top));
-        date_width = date_width.saturating_sub(day_weather::range_width(today) + GAP as u32);
-    }
-    day_weather::draw_hours(target, page.hours.iter(), hours_column(area));
-    text::write(target, &page.date, area.top_left, date_width, &BODY);
-    big_digits::CLOCK.draw_time(target, page.time, Point::new(area.top_left.x, digits_top));
-
-    let line_top = digits_top + big_digits::CLOCK.height as i32 + 2 * GAP;
-    text::write(target, &page.alarm, Point::new(area.top_left.x, line_top), big_digits::CLOCK.time_width(), &BODY);
-    write_hint(target, &page.hint, area);
+    let time = page.time.map_or_else(|| "--:--".into(), clock_time);
+    let centre = area.center();
+    let Some(alarm) = &page.short_alarm else {
+        clock_face::TIME.draw_centred(target, &time, centre);
+        return;
+    };
+    clock_face::TIME.draw_centred(target, &time, centre - Point::new(0, TIME_RAISED_BY));
+    clock_face::LINE.draw_centred(target, alarm, centre + Point::new(0, LINE_BELOW_CENTRE));
 }
 
 fn draw_settings<D: DrawTarget<Color = BinaryColor>>(page: &SettingsPage, target: &mut D, area: Rectangle) {
-    text::write(target, &page.title, area.top_left, area.size.width, &TITLE);
-    let advance = (BODY.character_size.width + BODY.character_spacing) as i32;
-    let name_left = area.top_left.x + DOT_DIAMETER as i32 + DOT_GAP;
-    let value_left = name_left + DAY_NAME_CHARS * advance;
-    let value_width = (area.top_left.x + area.size.width as i32 - value_left).max(0) as u32;
-    let first_top = area.top_left.y + TITLE.character_size.height as i32 + GAP;
-    for (n, row) in (0..).zip(page.days.iter().chain([&page.ringtone])) {
-        let top = first_top + n * ROW_PITCH;
-        if row.mark == Mark::Chosen {
-            let dot_top = top + (BODY.character_size.height as i32 - DOT_DIAMETER as i32) / 2;
-            let _ = Circle::new(Point::new(area.top_left.x, dot_top), DOT_DIAMETER)
-                .into_styled(PrimitiveStyle::with_fill(BinaryColor::On))
-                .draw(target);
-        }
-        text::write(target, row.name, Point::new(name_left, top), (DAY_NAME_CHARS * advance) as u32, &BODY);
-        text::write(target, &row.value, Point::new(value_left, top), value_width, &BODY);
+    let rows = || page.days.iter().chain([&page.ringtone]);
+    if let Some((row, chosen)) = rows().enumerate().find(|(_, row)| row.mark == Mark::Chosen) {
+        OneChoice { name: chosen.name, value: &chosen.value, row, rows: rows().count() }.draw(target, area);
     }
-    write_hint(target, page.hint, area);
-}
-
-fn hours_column(area: Rectangle) -> Rectangle {
-    let right = area.top_left.x + area.size.width as i32;
-    let room_beside_time = right - area.top_left.x - big_digits::CLOCK.time_width() as i32;
-    let left = right - (room_beside_time + day_weather::HOURS_WIDTH as i32) / 2;
-    let below_date = area.top_left.y + BODY.character_size.height as i32;
-    let top = below_date + (hint_top(area) - below_date - day_weather::HOURS_HEIGHT as i32) / 2;
-    Rectangle::new(Point::new(left, top), Size::new(day_weather::HOURS_WIDTH, day_weather::HOURS_HEIGHT))
-}
-
-fn hint_top(area: Rectangle) -> i32 {
-    area.top_left.y + area.size.height as i32 - HINT.character_size.height as i32
-}
-
-fn write_hint<D: DrawTarget<Color = BinaryColor>>(target: &mut D, hint: &str, area: Rectangle) {
-    text::write(target, hint, Point::new(area.top_left.x, hint_top(area)), area.size.width, &HINT);
 }
 
 #[cfg(test)]
 mod tests {
     use domain::calendar::Date;
     use domain::time::{LocalTime, TimeOfDay};
-    use forecast::{DayForecast, Degrees, HourForecast, Millimetres, Percent, Sky};
+    use forecast::{day_weather, DayForecast, Degrees, HourForecast, Millimetres, Percent, Sky};
     use hal::display::{Frame, HEIGHT, WIDTH};
     use ui_testing::references;
 
@@ -106,6 +65,7 @@ mod tests {
             today,
             hours,
             alarm: "Alarm tomorrow at 08:30".into(),
+            short_alarm: Some("08:30 WEDNESDAY".into()),
             hint: "long: snooze 9 min   hold yellow and long: stop".into(),
         })
     }
@@ -174,19 +134,13 @@ mod tests {
     }
 
     #[test]
-    fn the_forecast_is_drawn_beside_the_time() {
-        assert!(ink_in(&render(&clock_state_with_forecast()), hours_column(AREA)));
-        assert!(!ink_in(&render(&clock_state_without_forecast()), hours_column(AREA)));
-    }
-
-    #[test]
-    fn the_chosen_row_has_a_dot_beside_it() {
-        let frame = render(&settings_state("07:30"));
-        let first_top = AREA.top_left.y + TITLE.character_size.height as i32 + GAP;
-        for n in 0..8 {
-            let beside = Rectangle::new(Point::new(AREA.top_left.x, first_top + n * ROW_PITCH), Size::new(DOT_DIAMETER, BODY.character_size.height));
-            assert_eq!(ink_in(&frame, beside), n == CHOSEN_DAY as i32, "row {n}");
-        }
+    fn the_clock_shows_only_the_time_and_the_alarm() {
+        assert!(render(&clock_state_with_forecast()) == render(&clock_state_without_forecast()), "no weather");
+        let AlarmUiState::Clock(page) = clock_state_without_forecast() else { panic!("not the clock") };
+        let alone = render(&AlarmUiState::Clock(ClockPage { short_alarm: None, ..page }));
+        let under_the_time = Rectangle::new(Point::new(8, 185), Size::new(382, 47));
+        assert!(!ink_in(&alone, under_the_time), "no line without an alarm");
+        assert!(ink_in(&render(&clock_state_without_forecast()), under_the_time));
     }
 
     #[test]
