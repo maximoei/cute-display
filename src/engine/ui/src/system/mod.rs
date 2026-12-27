@@ -4,7 +4,7 @@ mod minimal_drawing;
 mod ui_state;
 
 use domain::apps::{AppId, Foreground};
-use domain::settings::{BacklightBrightness, BacklightDuration, Look, ReadingLamp, Settings};
+use domain::settings::{BacklightBrightness, BacklightDuration, Look, ReadingLamp, Settings, WhiteOnBlack};
 
 pub use ui_state::{AppRow, Choice, Current, SettingRow, SystemUiState};
 
@@ -18,10 +18,11 @@ enum Setting {
     Brightness,
     ReadingLamp,
     Look,
+    WhiteOnBlack,
 }
 
 impl Setting {
-    const ALL: [Self; 4] = [Self::Backlight, Self::Brightness, Self::ReadingLamp, Self::Look];
+    const ALL: [Self; 5] = [Self::Backlight, Self::Brightness, Self::ReadingLamp, Self::Look, Self::WhiteOnBlack];
 
     fn name(self) -> &'static str {
         match self {
@@ -29,6 +30,7 @@ impl Setting {
             Self::Brightness => "Brightness",
             Self::ReadingLamp => "Reading lamp",
             Self::Look => "Look",
+            Self::WhiteOnBlack => "White on black",
         }
     }
 }
@@ -80,6 +82,14 @@ fn look_label(look: Look) -> &'static str {
     }
 }
 
+fn white_on_black_label(when: WhiteOnBlack) -> &'static str {
+    match when {
+        WhiteOnBlack::Never => "never",
+        WhiteOnBlack::AtNight => "night",
+        WhiteOnBlack::Always => "always",
+    }
+}
+
 pub struct SystemScreen {
     foreground: Foreground,
     settings: Settings,
@@ -123,6 +133,7 @@ impl SystemScreen {
                 ReadingLamp::ALL.map(|lamp| Choice { label: reading_lamp_label(lamp), current: current_if(lamp == current) }).into()
             }
             Setting::Look => vec![Choice { label: look_label(self.settings.look()).into(), current: Current::Yes }],
+            Setting::WhiteOnBlack => vec![Choice { label: white_on_black_label(self.settings.white_on_black()).into(), current: Current::Yes }],
         }
     }
 
@@ -183,6 +194,7 @@ impl Screen for SystemScreen {
                 Some(Row::Setting(Setting::Brightness)) => self.brightness_to_put_back = Some(self.settings.backlight_brightness()),
                 Some(Row::Setting(Setting::ReadingLamp)) => self.settings.choose_next_reading_lamp(),
                 Some(Row::Setting(Setting::Look)) => self.settings.choose_next_look(),
+                Some(Row::Setting(Setting::WhiteOnBlack)) => self.settings.choose_next_white_on_black(),
                 None => {}
             },
             Input::Press(Button::Yellow) => self.foreground.close_system(),
@@ -261,6 +273,10 @@ mod tests {
         input(&mut screen, Input::Press(Button::Long));
         assert_eq!(settings.look(), Look::Minimal);
         assert_eq!(current(&screen.ui_state().settings[3]), ["minimal"]);
+        turn_to(&mut screen, "White on black");
+        input(&mut screen, Input::Press(Button::Long));
+        assert_eq!(settings.white_on_black(), WhiteOnBlack::AtNight);
+        assert_eq!(current(&screen.ui_state().settings[4]), ["night"]);
         assert_eq!(foreground.app(), AppId::SYSTEM);
     }
 
@@ -297,7 +313,7 @@ mod tests {
     fn every_app_offered_is_listed_then_the_settings() {
         let state = opened_from(WEATHER).0.ui_state();
         assert_eq!(state.apps.iter().map(|app| app.title).collect::<Vec<_>>(), ["Alarm clock", "Weather", "Radar"]);
-        assert_eq!(state.settings.iter().map(|setting| setting.name).collect::<Vec<_>>(), ["Backlight", "Brightness", "Reading lamp", "Look"]);
+        assert_eq!(state.settings.iter().map(|setting| setting.name).collect::<Vec<_>>(), ["Backlight", "Brightness", "Reading lamp", "Look", "White on black"]);
     }
 
     #[test]
@@ -309,13 +325,13 @@ mod tests {
     fn the_chosen_row_goes_through_the_apps_then_the_settings_and_wraps_around_both_ways() {
         let (mut screen, _, _) = opened_from(ALARM);
         let mut seen = Vec::new();
-        for _ in 0..7 {
+        for _ in 0..8 {
             input(&mut screen, Input::Turn(1));
             seen.extend(names_on_chosen_rows(&screen.ui_state()));
         }
-        assert_eq!(seen, ["Weather", "Radar", "Backlight", "Brightness", "Reading lamp", "Look", "Alarm clock"]);
+        assert_eq!(seen, ["Weather", "Radar", "Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Alarm clock"]);
         input(&mut screen, Input::Turn(-1));
-        assert_eq!(names_on_chosen_rows(&screen.ui_state()), ["Look"]);
+        assert_eq!(names_on_chosen_rows(&screen.ui_state()), ["White on black"]);
     }
 
     #[test]
@@ -325,7 +341,7 @@ mod tests {
         input(&mut screen, Input::Press(Button::Long));
         let state = screen.ui_state();
         let labels = |setting: &SettingRow| setting.choices.iter().map(|choice| choice.label.clone()).collect::<Vec<_>>();
-        let [backlight, brightness, lamp, look] = &state.settings[..] else { panic!("{state:?}") };
+        let [backlight, brightness, lamp, look, _] = &state.settings[..] else { panic!("{state:?}") };
         assert_eq!(labels(backlight), ["5 s", "10 s", "30 s", "always"]);
         assert_eq!(current(backlight), ["10 s"]);
         assert_eq!(labels(brightness), ["20%"]);

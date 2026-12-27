@@ -1,5 +1,5 @@
 use conf_text::ConfText;
-use domain::settings::{BacklightBrightness, BacklightDuration, Look, ReadingLamp, SettingsRecord, SettingsStore};
+use domain::settings::{BacklightBrightness, BacklightDuration, Look, ReadingLamp, SettingsRecord, SettingsStore, WhiteOnBlack};
 use hal::storage::FileStorage;
 
 
@@ -11,6 +11,7 @@ const BACKLIGHT: &str = "backlight";
 const BACKLIGHT_BRIGHTNESS: &str = "backlight_brightness";
 const READING_LAMP: &str = "reading_lamp";
 const LOOK: &str = "look";
+const WHITE_ON_BLACK: &str = "white_on_black";
 
 const BACKLIGHT_VALUES: [(BacklightDuration, &str); 4] = [
     (BacklightDuration::FiveSeconds, "5s"),
@@ -28,6 +29,8 @@ const READING_LAMP_VALUES: [(ReadingLamp, &str); 5] = [
 ];
 
 const LOOK_VALUES: [(Look, &str); 2] = [(Look::Full, "full"), (Look::Minimal, "minimal")];
+
+const WHITE_ON_BLACK_VALUES: [(WhiteOnBlack, &str); 3] = [(WhiteOnBlack::Never, "never"), (WhiteOnBlack::AtNight, "at night"), (WhiteOnBlack::Always, "always")];
 
 pub struct SettingsFile<S> {
     storage: S,
@@ -87,6 +90,7 @@ fn encode(record: &SettingsRecord) -> String {
         (BACKLIGHT_BRIGHTNESS, &brightness),
         (READING_LAMP, name_of(&READING_LAMP_VALUES, record.reading_lamp)),
         (LOOK, name_of(&LOOK_VALUES, record.look)),
+        (WHITE_ON_BLACK, name_of(&WHITE_ON_BLACK_VALUES, record.white_on_black)),
     ])
 }
 
@@ -97,6 +101,7 @@ fn decode(conf: &ConfText) -> SettingsRecord {
         backlight_brightness: conf.get(BACKLIGHT_BRIGHTNESS).and_then(brightness_of).unwrap_or(defaults.backlight_brightness),
         reading_lamp: value_of(&READING_LAMP_VALUES, conf.get(READING_LAMP)).unwrap_or(defaults.reading_lamp),
         look: value_of(&LOOK_VALUES, conf.get(LOOK)).unwrap_or(defaults.look),
+        white_on_black: value_of(&WHITE_ON_BLACK_VALUES, conf.get(WHITE_ON_BLACK)).unwrap_or(defaults.white_on_black),
     }
 }
 
@@ -112,11 +117,21 @@ mod tests {
         for (backlight, _) in BACKLIGHT_VALUES {
             for (reading_lamp, _) in READING_LAMP_VALUES {
                 for (look, _) in LOOK_VALUES {
-                    let record = SettingsRecord { backlight, backlight_brightness: BacklightBrightness::percent(7), reading_lamp, look };
+                    let record = SettingsRecord { backlight, backlight_brightness: BacklightBrightness::percent(7), reading_lamp, look, ..Default::default() };
                     file.save(&record);
                     assert_eq!(file.load(), Some(record));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn white_on_black_comes_back_as_it_was_saved() {
+        let mut file = SettingsFile::new(FakeFileStorage::default());
+        for (white_on_black, _) in WHITE_ON_BLACK_VALUES {
+            let record = SettingsRecord { white_on_black, ..Default::default() };
+            file.save(&record);
+            assert_eq!(file.load(), Some(record));
         }
     }
 
@@ -151,7 +166,7 @@ mod tests {
 
     #[test]
     fn the_file_is_readable_by_a_person() {
-        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, backlight_brightness: BacklightBrightness::tenths_of_percent(3), reading_lamp: ReadingLamp::ThirtyPercent, look: Look::Minimal });
-        assert_eq!(text, "backlight = 30s\nbacklight_brightness = 0.3%\nreading_lamp = 30%\nlook = minimal\n");
+        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, backlight_brightness: BacklightBrightness::tenths_of_percent(3), reading_lamp: ReadingLamp::ThirtyPercent, look: Look::Minimal, white_on_black: WhiteOnBlack::AtNight });
+        assert_eq!(text, "backlight = 30s\nbacklight_brightness = 0.3%\nreading_lamp = 30%\nlook = minimal\nwhite_on_black = at night\n");
     }
 }

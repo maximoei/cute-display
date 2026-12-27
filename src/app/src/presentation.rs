@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use domain::apps::{AppId, Foreground};
+use domain::clock::Clock;
 use domain::lighting::Lighting;
 use domain::settings::Settings;
 use embedded_graphics::pixelcolor::BinaryColor;
@@ -28,15 +29,18 @@ pub(crate) struct Presentation<E, B, P, R, T> {
     pub steady: T,
     /// The time from which the gestures count.
     pub started: Instant,
+    pub clock: Clock,
+    pub settings: Settings,
+    pub shown_white_on_black: bool,
 }
 
 impl<E: RotaryEncoder, B: PushButton, P: EpaperDisplay, R: FnMut(Vec<String>), T: SteadyClock> Presentation<E, B, P, R, T> {
-    pub fn run(mut self, foreground: Foreground, settings: Settings, lighting: Lighting, apps: Vec<AppOnScreen>) {
+    pub fn run(mut self, foreground: Foreground, lighting: Lighting, apps: Vec<AppOnScreen>) {
         let offered = apps.iter().map(|app| app.offered).collect();
         let mut screens: Vec<Hosted<Frame>> = apps.into_iter().map(|app| Hosted { app: app.offered.app, screen: app.screen }).collect();
-        let system = SystemScreen::new(foreground.clone(), settings.clone(), crate::image::VERSION, offered);
+        let system = SystemScreen::new(foreground.clone(), self.settings.clone(), crate::image::VERSION, offered);
         screens.push(Hosted { app: AppId::SYSTEM, screen: Box::new(system) });
-        let Some(mut shell) = Shell::new(foreground, settings, screens) else {
+        let Some(mut shell) = Shell::new(foreground, self.settings.clone(), screens) else {
             log::error!("ui: no app to show");
             return;
         };
@@ -54,13 +58,21 @@ impl<E: RotaryEncoder, B: PushButton, P: EpaperDisplay, R: FnMut(Vec<String>), T
             lighting.touched(now);
         }
         let changed = shell.on_sample(&sample, now.saturating_duration_since(self.started));
-        if !changed && !shell.is_outdated() {
+        let white_on_black = self.settings.white_on_black().applies_at(self.clock.now());
+        let swapped = white_on_black != self.shown_white_on_black;
+        if !changed && !swapped && !shell.is_outdated() {
             return;
         }
         let visible = Rectangle::new(Point::zero(), Size::new(VISIBLE_WIDTH.into(), HEIGHT.into()));
         let _ = frame.clear(BinaryColor::Off);
         let description = shell.draw(frame, visible);
-        match self.panel.show(frame, Redraw::Changes) {
+        if white_on_black {
+            frame.swap_ink_and_paper();
+        }
+        // The fast waveform leaves a ghost, which would show on the whole glass.
+        let redraw = if swapped { Redraw::Whole } else { Redraw::Changes };
+        self.shown_white_on_black = white_on_black;
+        match self.panel.show(frame, redraw) {
             Ok(_) => (self.read_out)(description.text()),
             Err(fault) => log::warn!("ui: {fault}"),
         }
@@ -72,7 +84,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use domain::lighting::{Level, Light};
+    use domain::clock::TimeKeeper;
+    use domain::time::UtcTime;
     use domain_testing::settings::StubSettingsStore;
+    use domain_testing::time::FakeTimeKeeper;
     use hal::display::Refreshed;
     use hal::Fault;
     use hal_testing::display::StubPanel;
@@ -111,6 +126,7 @@ mod tests {
         let heard: Arc<Mutex<Option<Vec<String>>>> = Arc::default();
         let hears = heard.clone();
         let started = Instant::now();
+        let settings = Settings::load(Box::new(StubSettingsStore));
         let mut presentation = Presentation {
             controls: Controls {
                 wheel: FakeWheel::default(),
@@ -122,8 +138,10 @@ mod tests {
             read_out: move |lines| *hears.lock().unwrap() = Some(lines),
             steady: FakeSteadyClock::default(),
             started,
+            clock: FakeTimeKeeper::default().offline_clock(),
+            settings: settings.clone(),
+            shown_white_on_black: false,
         };
-        let settings = Settings::load(Box::new(StubSettingsStore));
         let lighting = Lighting::new(Box::new(StubLight(Arc::default())), Box::new(StubLight(Arc::default())), settings.clone());
         presentation.tick(&mut weather_in_front(&settings), &lighting, &mut Frame::blank(), started);
         let lines = heard.lock().unwrap().clone();
@@ -139,6 +157,7 @@ mod tests {
     #[test]
     fn every_redraw_asks_only_for_the_changes() {
         let (wheel, wheel_button, panel) = (FakeWheel::default(), FakeButton::default(), StubPanel::default());
+        let settings = Settings::load(Box::new(StubSettingsStore));
         let mut presentation = Presentation {
             controls: Controls {
                 wheel: wheel.clone(),
@@ -150,8 +169,10 @@ mod tests {
             read_out: |_| {},
             steady: FakeSteadyClock::default(),
             started: Instant::now(),
+            clock: FakeTimeKeeper::default().offline_clock(),
+            settings: settings.clone(),
+            shown_white_on_black: false,
         };
-        let settings = Settings::load(Box::new(StubSettingsStore));
         let mut shell = weather_in_front(&settings);
         let backlight = Arc::new(Mutex::new(Level::OFF));
         let lighting = Lighting::new(Box::new(StubLight(backlight.clone())), Box::new(StubLight(Arc::default())), settings);
@@ -176,5 +197,49 @@ mod tests {
         wheel.turn(1);
         tick(5);
         assert_eq!(panel.take_redraws(), [Redraw::Changes]);
+    }
+
+    #[test]
+    fn the_whole_glass_turns_white_on_black_for_the_night_and_back_in_the_morning() {
+        let half_past_ten = 22 * 3600 + 30 * 60;
+        let keeper = FakeTimeKeeper::at(UtcTime::from_unix_seconds(half_past_ten - 1));
+        let (clock, panel) = (keeper.offline_clock(), StubPanel::default());
+        clock.tick(Instant::now());
+        let settings = Settings::load(Box::new(StubSettingsStore));
+        settings.choose_next_white_on_black();
+        let started = Instant::now();
+        let mut presentation = Presentation {
+            controls: Controls {
+                wheel: FakeWheel::default(),
+                wheel_button: FakeButton::default(),
+                yellow_button: FakeButton::default(),
+                long_button: FakeButton::default(),
+            },
+            panel: panel.clone(),
+            read_out: |_| {},
+            steady: FakeSteadyClock::default(),
+            started,
+            clock: clock.clone(),
+            settings: settings.clone(),
+            shown_white_on_black: false,
+        };
+        let mut shell = weather_in_front(&settings);
+        let lighting = Lighting::new(Box::new(StubLight(Arc::default())), Box::new(StubLight(Arc::default())), settings);
+        let mut frame = Frame::blank();
+        let mut corner_is_ink_at = |seconds| {
+            keeper.clone().set(UtcTime::from_unix_seconds(seconds));
+            clock.tick(Instant::now());
+            presentation.tick(&mut shell, &lighting, &mut frame, started);
+            panel.last_shown().is_some_and(|(_, shown)| shown.is_ink(0, 0))
+        };
+
+        assert!(!corner_is_ink_at(half_past_ten - 1));
+        assert_eq!(panel.take_redraws(), [Redraw::Changes]);
+        assert!(corner_is_ink_at(half_past_ten));
+        assert_eq!(panel.take_redraws(), [Redraw::Whole]);
+        assert!(corner_is_ink_at(24 * 3600));
+        assert_eq!(panel.take_redraws(), []);
+        assert!(!corner_is_ink_at(31 * 3600));
+        assert_eq!(panel.take_redraws(), [Redraw::Whole]);
     }
 }

@@ -19,6 +19,8 @@ version of Cute Display is running.
 - **Reading lamp**: off, 10, 30, 50 or 100 %.
 - **Look**: full, or minimal. The minimal look shows only the time, or one thing at a
   time. An app that has no minimal look keeps the full one.
+- **White on black**: never, at night (from 22:30 to 7:00), or always. The whole screen
+  flashes once when the colours change.
 
 They are kept on the SD card in `cute-display/settings.conf`. The device writes this
 file. Without a card, they are kept only until the power goes off.

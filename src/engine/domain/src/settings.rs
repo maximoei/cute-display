@@ -1,9 +1,11 @@
 use core::fmt;
+use core::ops::Range;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::lighting::Level;
 use crate::shared::Shared;
+use crate::time::LocalTime;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BacklightDuration {
@@ -137,6 +139,33 @@ impl Look {
     }
 }
 
+/// When the screens are white on black.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WhiteOnBlack {
+    #[default]
+    Never,
+    AtNight,
+    Always,
+}
+
+impl WhiteOnBlack {
+    pub const ALL: [Self; 3] = [Self::Never, Self::AtNight, Self::Always];
+    /// From 7:00 to 22:30, in minutes since midnight.
+    const DAY: Range<u16> = 7 * 60..22 * 60 + 30;
+
+    pub fn next(self) -> Self {
+        following(&Self::ALL, self)
+    }
+
+    pub fn applies_at(self, now: Option<LocalTime>) -> bool {
+        match self {
+            Self::Never => false,
+            Self::AtNight => now.is_some_and(|now| !Self::DAY.contains(&now.time_of_day.minutes_since_midnight())),
+            Self::Always => true,
+        }
+    }
+}
+
 fn following<T: Copy + PartialEq>(all: &[T], choice: T) -> T {
     let after = all.iter().skip_while(|&&c| c != choice).nth(1);
     after.or(all.first()).copied().unwrap_or(choice)
@@ -148,6 +177,7 @@ pub struct SettingsRecord {
     pub backlight_brightness: BacklightBrightness,
     pub reading_lamp: ReadingLamp,
     pub look: Look,
+    pub white_on_black: WhiteOnBlack,
 }
 
 pub trait SettingsStore: Send {
@@ -188,12 +218,20 @@ impl Settings {
         self.record.get().look
     }
 
+    pub fn white_on_black(&self) -> WhiteOnBlack {
+        self.record.get().white_on_black
+    }
+
     pub fn choose_next_backlight(&self) {
         self.change(|record| record.backlight = record.backlight.next());
     }
 
     pub fn choose_next_look(&self) {
         self.change(|record| record.look = record.look.next());
+    }
+
+    pub fn choose_next_white_on_black(&self) {
+        self.change(|record| record.white_on_black = record.white_on_black.next());
     }
 
     pub fn choose_next_reading_lamp(&self) {
@@ -217,6 +255,8 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::calendar::Date;
+    use crate::time::TimeOfDay;
 
     #[derive(Clone, Default)]
     struct FakeSettingsStore {
@@ -239,6 +279,7 @@ mod tests {
         assert_eq!(settings.backlight_brightness(), BacklightBrightness::percent(20));
         assert_eq!(settings.reading_lamp(), ReadingLamp::Off);
         assert_eq!(settings.look(), Look::Full);
+        assert_eq!(settings.white_on_black(), WhiteOnBlack::Never);
     }
 
     #[test]
@@ -248,11 +289,13 @@ mod tests {
         settings.choose_next_backlight();
         settings.choose_next_reading_lamp();
         settings.choose_next_look();
+        settings.choose_next_white_on_black();
 
         let reloaded = Settings::load(Box::new(store));
         assert_eq!(reloaded.backlight(), BacklightDuration::ThirtySeconds);
         assert_eq!(reloaded.reading_lamp(), ReadingLamp::TenPercent);
         assert_eq!(reloaded.look(), Look::Minimal);
+        assert_eq!(reloaded.white_on_black(), WhiteOnBlack::AtNight);
     }
 
     #[test]
@@ -295,6 +338,20 @@ mod tests {
         assert_eq!(Settings::load(Box::new(store.clone())).backlight_brightness(), BacklightBrightness::default());
         settings.keep();
         assert_eq!(Settings::load(Box::new(store)).backlight_brightness(), BacklightBrightness::percent(3));
+    }
+
+    #[test]
+    fn the_night_is_white_on_black_from_22_30_to_7_00() {
+        let at = |hour, minute| {
+            let time_of_day = TimeOfDay::new(hour, minute).unwrap();
+            Some(LocalTime { date: Date::new(2026, 12, 27).unwrap(), time_of_day, second: 0 })
+        };
+        for (hour, minute, night) in [(22, 29, false), (22, 30, true), (0, 0, true), (6, 59, true), (7, 0, false)] {
+            assert_eq!(WhiteOnBlack::AtNight.applies_at(at(hour, minute)), night, "{hour}:{minute}");
+            assert!(WhiteOnBlack::Always.applies_at(at(hour, minute)));
+            assert!(!WhiteOnBlack::Never.applies_at(at(hour, minute)));
+        }
+        assert!(!WhiteOnBlack::AtNight.applies_at(None), "the time is not known yet");
     }
 
     #[test]

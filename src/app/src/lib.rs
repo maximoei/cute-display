@@ -143,12 +143,12 @@ pub fn run<H: Hardware>(
         yellow_button: devices.yellow_button,
         long_button: devices.long_button,
     };
-    let presentation = Presentation { controls, panel: devices.panel, read_out, steady: steady.clone(), started: steady.now() };
+    let presentation = Presentation { controls, panel: devices.panel, read_out, steady: steady.clone(), started: steady.now(), clock: clock.clone(), settings, shown_white_on_black: false };
     let shown_lighting = lighting.clone();
     thread::Builder::new()
         .name("ui".into())
         .stack_size(32 * 1024)
-        .spawn(move || presentation.run(foreground, settings, shown_lighting, screens))
+        .spawn(move || presentation.run(foreground, shown_lighting, screens))
         .map_err(Fault::new)?;
 
     loop {

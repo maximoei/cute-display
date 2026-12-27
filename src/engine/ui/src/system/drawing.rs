@@ -9,15 +9,13 @@ use super::minimal_drawing;
 use super::ui_state::{Current, SettingRow, SystemUiState};
 use crate::app_screen::DrawWithin;
 use crate::mark::Mark;
-use crate::text::{self, BODY, HINT, LIST, TITLE};
+use crate::text::{self, BODY, HINT, TITLE};
 
 const SECTION_GAP: i32 = 6;
 const COLUMN_GAP: i32 = 16;
 const BAR_PADDING: i32 = 3;
 const ROW_GAP: i32 = 4;
-const BOX_PADDING: i32 = 3;
-const CHOICE_GAP: i32 = 4;
-const SETTING_GAP: i32 = 4;
+const SETTING_GAP: i32 = 8;
 const MORE_ARROW_WIDTH: i32 = 10;
 const MORE_ARROW_HEIGHT: i32 = 6;
 
@@ -75,28 +73,11 @@ impl DrawWithin for SystemUiState {
 }
 
 fn draw_setting<D: DrawTarget<Color = BinaryColor>>(target: &mut D, setting: &SettingRow, top_left: Point, width: u32) -> i32 {
-    let row_height = draw_row(target, setting.name, top_left, width, setting.mark);
-    if let [only] = &setting.choices[..] {
-        draw_value_at_the_right(target, &only.label, top_left, width, setting.mark);
-        return row_height;
+    let height = draw_row(target, setting.name, top_left, width, setting.mark);
+    if let Some(current) = setting.choices.iter().find(|choice| choice.current == Current::Yes) {
+        draw_value_at_the_right(target, &current.label, top_left, width, setting.mark);
     }
-    let mut top = top_left.y + row_height;
-    top += ROW_GAP;
-    let right = top_left.x + width as i32;
-    let mut left = top_left.x + BAR_PADDING - BOX_PADDING;
-    for choice in &setting.choices {
-        let size = Size::new(text::width(&choice.label, &LIST) + 2 * BOX_PADDING as u32, LIST.character_size.height + 2 * BOX_PADDING as u32);
-        if left + size.width as i32 > right {
-            break;
-        }
-        if choice.current == Current::Yes {
-            let _ = Rectangle::new(Point::new(left, top), size).into_styled(PrimitiveStyle::with_stroke(BinaryColor::On, 1)).draw(target);
-        }
-        text::write(target, &choice.label, Point::new(left + BOX_PADDING, top + BOX_PADDING), size.width, &LIST);
-        left += size.width as i32 + CHOICE_GAP;
-    }
-    top += LIST.character_size.height as i32 + 2 * BOX_PADDING;
-    top - top_left.y
+    height
 }
 
 fn draw_value_at_the_right<D: DrawTarget<Color = BinaryColor>>(target: &mut D, value: &str, row_top_left: Point, row_width: u32, mark: Mark) {
@@ -153,7 +134,7 @@ mod tests {
     const AREA: Rectangle = Rectangle::new(Point::new(8, 8), Size::new(382, 224));
 
     const APPS: [&str; 3] = ["Alarm clock", "Weather", "Radar"];
-    const SETTINGS: [&str; 4] = ["Backlight", "Brightness", "Reading lamp", "Look"];
+    const SETTINGS: [&str; 5] = ["Backlight", "Brightness", "Reading lamp", "Look", "White on black"];
 
     fn state_choosing(chosen: &str) -> SystemUiState {
         let mark = |name: &str| if name == chosen { Mark::Chosen } else { Mark::Plain };
@@ -170,6 +151,7 @@ mod tests {
                 SettingRow { name: SETTINGS[1], mark: mark(SETTINGS[1]), choices: vec![Choice { label: "20%".into(), current: Current::Yes }] },
                 SettingRow { name: SETTINGS[2], mark: mark(SETTINGS[2]), choices: choices(&["off", "10%", "30%", "50%", "100%"]) },
                 SettingRow { name: SETTINGS[3], mark: mark(SETTINGS[3]), choices: vec![Choice { label: "full".into(), current: Current::Yes }] },
+                SettingRow { name: SETTINGS[4], mark: mark(SETTINGS[4]), choices: vec![Choice { label: "always".into(), current: Current::Yes }] },
             ],
             hint: "wheel: choose   click or long: open or change   yellow: back",
         }

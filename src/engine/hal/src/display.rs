@@ -41,6 +41,12 @@ impl Frame {
         }
     }
 
+    pub fn swap_ink_and_paper(&mut self) {
+        for byte in self.ink.iter_mut() {
+            *byte = !*byte;
+        }
+    }
+
     /// Row-major, 52 bytes per row, most significant bit leftmost, 1 = ink.
     pub fn as_bytes(&self) -> &[u8; FRAME_BYTES] {
         &self.ink
@@ -115,6 +121,17 @@ mod tests {
         assert!(!f.is_ink(6, 0) && !f.is_ink(9, 1));
         f.set_ink(7, 0, false);
         assert!(!f.is_ink(7, 0));
+    }
+
+    #[test]
+    fn swapping_ink_and_paper_changes_every_pixel_and_twice_none() {
+        let mut f = Frame::blank();
+        f.set_ink(7, 0, true);
+        let before = f.clone();
+        f.swap_ink_and_paper();
+        assert!(!f.is_ink(7, 0) && f.is_ink(8, 0) && f.is_ink(0, i32::from(HEIGHT) - 1));
+        f.swap_ink_and_paper();
+        assert!(f == before);
     }
 
     #[test]
