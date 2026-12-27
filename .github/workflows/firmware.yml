@@ -1,0 +1,59 @@
+name: Firmware
+
+on:
+  push:
+    branches: [clock]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # to attach the image to a pre-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The image reads its version from the tags, which a fork may not have.
+      - run: git fetch https://github.com/mjfcolas/cute-display 'refs/tags/v*:refs/tags/v*'
+
+      - uses: esp-rs/xtensa-toolchain@ec6d36527049a7f4fb2cb0c1a644668c1bb8a2a4 # v1.7.0
+        with:
+          buildtargets: esp32s3
+          # From 1.99, the libclang that comes with it is 22, with which bindgen 0.71 leaves
+          # ESP-IDF's structs without their fields.
+          version: "1.98.1.0"
+          ldproxy: true
+
+      - name: Install espflash
+        run: |
+          curl -fsSLO https://github.com/esp-rs/espflash/releases/latest/download/espflash-x86_64-unknown-linux-gnu.zip
+          unzip -o espflash-x86_64-unknown-linux-gnu.zip -d "$HOME/.cargo/bin"
+          chmod +x "$HOME/.cargo/bin/espflash"
+
+      - name: Build
+        working-directory: src/firmware
+        run: cargo build --release --locked --bin app
+
+      - name: Lint
+        working-directory: src/firmware
+        run: cargo clippy --release --locked
+
+      - name: Make the image
+        run: |
+          espflash save-image --chip esp32s3 src/firmware/target/xtensa-esp32s3-espidf/release/app cute-display-minimalist.bin
+          sha256sum cute-display-minimalist.bin | tee cute-display-minimalist.bin.sha256
+          size=$(stat -c %s cute-display-minimalist.bin)
+          echo "image: $size bytes"
+          test "$size" -le $((4 * 1024 * 1024))
+
+      - name: Attach it to a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "minimalist-build-$GITHUB_RUN_NUMBER" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Minimalist build $GITHUB_RUN_NUMBER" \
+            --notes "Image of the clock branch. Not a release of Cute Display." \
+            cute-display-minimalist.bin cute-display-minimalist.bin.sha256
