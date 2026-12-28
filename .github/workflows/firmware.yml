@@ -2,7 +2,8 @@ name: Firmware
 
 on:
   push:
-    branches: [clock]
+    # A branch that starts with try- is only built, to check it before it goes into clock.
+    branches: [clock, 'try-*']
   workflow_dispatch:
 
 jobs:
@@ -33,6 +34,10 @@ jobs:
           unzip -o espflash-x86_64-unknown-linux-gnu.zip -d "$HOME/.cargo/bin"
           chmod +x "$HOME/.cargo/bin/espflash"
 
+      # The clock compares its own version with the one in update.conf.
+      - name: Read the version
+        run: echo "CUTE_DISPLAY_VERSION=$(git describe --tags --match 'v[0-9]*' | sed 's/^v//')" >> "$GITHUB_ENV"
+
       - name: Build
         working-directory: src/firmware
         run: cargo build --release --locked --bin app
@@ -49,11 +54,20 @@ jobs:
           echo "image: $size bytes"
           test "$size" -le $((4 * 1024 * 1024))
 
+      # The clocks read update.conf from the release that GitHub marks as the latest one. A
+      # pre-release never is: to offer a build to the clocks, make it a full release.
       - name: Attach it to a pre-release
+        if: github.ref == 'refs/heads/clock'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: minimalist-build-${{ github.run_number }}
         run: |
-          gh release create "minimalist-build-$GITHUB_RUN_NUMBER" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+          {
+            echo "version = $CUTE_DISPLAY_VERSION"
+            echo "image = https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/cute-display-minimalist.bin"
+            echo "bytes = $(stat -c %s cute-display-minimalist.bin)"
+          } | tee update.conf
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Minimalist build $GITHUB_RUN_NUMBER" \
             --notes "Image of the clock branch. Not a release of Cute Display." \
-            cute-display-minimalist.bin cute-display-minimalist.bin.sha256
+            cute-display-minimalist.bin cute-display-minimalist.bin.sha256 update.conf

@@ -53,6 +53,11 @@ pub trait AppService: Send + Sync {
     fn light(&self) -> Level {
         Level::OFF
     }
+
+    /// While this is true, the device does not restart for an update.
+    fn has_to_keep_running(&self) -> bool {
+        false
+    }
 }
 
 pub trait Services {

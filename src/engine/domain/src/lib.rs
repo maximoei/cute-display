@@ -3,6 +3,7 @@ pub mod calendar;
 pub mod clock;
 pub mod fetch;
 pub mod files;
+pub mod firmware_update;
 pub mod internet;
 pub mod lighting;
 pub mod place;

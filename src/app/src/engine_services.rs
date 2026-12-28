@@ -30,6 +30,18 @@ impl<W, H, U, S> EngineServices<W, H, U, S> {
     }
 }
 
+impl<W, H, U, S> EngineServices<W, H, U, S>
+where
+    W: WifiStation + Send + 'static,
+    H: HttpClient + Send + 'static,
+    U: UdpClient + Send + 'static,
+    S: FileStorage + Send + 'static,
+{
+    pub fn internet(&self) -> Box<dyn Internet> {
+        internet_through(self.internet.as_ref())
+    }
+}
+
 pub(crate) struct AppServices<'a, W, H, U, S> {
     engine: &'a EngineServices<W, H, U, S>,
     app: AppId,
@@ -51,7 +63,7 @@ where
     }
 
     fn internet(&self) -> Box<dyn Internet> {
-        internet_through(self.engine.internet.as_ref())
+        self.engine.internet()
     }
 
     fn place(&self) -> Box<dyn PlaceSource> {

@@ -2,6 +2,7 @@ mod card;
 mod clock;
 mod console;
 mod controls;
+mod firmware;
 mod lights;
 mod network;
 mod ntp_server;
@@ -32,6 +33,7 @@ use maintenance::MaintenanceConsole;
 use crate::card::DirectoryCard;
 use crate::clock::{HostClock, TrueTime};
 use crate::controls::{KeyButton, ScrollWheel};
+use crate::firmware::LoggedFirmwareSlots;
 use crate::lights::SimulatedLight;
 use crate::network::{HostHttpClient, HostWifi, TimeServer, Web};
 use crate::ntp_server::SimulatedNtpServer;
@@ -56,6 +58,7 @@ impl Hardware for Computer {
     type Wifi = HostWifi;
     type Http = Web;
     type Udp = TimeServer;
+    type Firmware = LoggedFirmwareSlots;
     type System = HostSystem;
     type Steady = ScaledClock;
 
@@ -112,6 +115,7 @@ fn main() -> Result<(), Fault> {
         wifi,
         https,
         udp,
+        firmware: LoggedFirmwareSlots,
         system: HostSystem,
         steady,
     };

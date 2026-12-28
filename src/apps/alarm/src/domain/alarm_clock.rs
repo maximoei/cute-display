@@ -20,6 +20,8 @@ pub const SNOOZE: Duration = Duration::from_secs(9 * 60);
 /// Also the longest time by which the clock can jump past an alarm, and the alarm still
 /// rings.
 pub const RING_FOR: Duration = Duration::from_secs(15 * 60);
+/// An alarm this close must not be missed because the clock restarts.
+const SOON: Duration = Duration::from_secs(15 * 60);
 pub const VOLUME_RISES_OVER: Duration = Duration::from_secs(60);
 const FIRST_VOLUME: Volume = Volume::percent(10);
 const PREVIEW_VOLUME: Volume = Volume::percent(30);
@@ -235,6 +237,16 @@ impl AlarmClock {
         }
     }
 
+    /// Also true while it rings or is snoozed.
+    pub fn rings_soon(&self) -> bool {
+        let inner = self.lock();
+        match (inner.phase, inner.last_reading, inner.next_alarm()) {
+            (Phase::Ringing { .. } | Phase::Snoozed { .. }, _, _) => true,
+            (_, Some(now), Some(next)) => next.seconds_since_epoch() - now.seconds_since_epoch() <= seconds(SOON),
+            _ => false,
+        }
+    }
+
     pub fn light(&self) -> Level {
         let inner = self.lock();
         let light = inner.settings.wake_up_light;
@@ -415,6 +427,24 @@ mod tests {
         alarm.switch_on();
         alarm.tick(at(0, 6, 0, 0));
         (alarm, ringer, foreground)
+    }
+
+    #[test]
+    fn it_rings_soon_from_a_quarter_of_an_hour_before_until_it_is_stopped() {
+        let (alarm, _, _) = alarm_clock();
+        alarm.tick(at(0, 7, 14, 59));
+        assert!(!alarm.rings_soon());
+        alarm.tick(at(0, 7, 15, 0));
+        assert!(alarm.rings_soon());
+        alarm.tick(at(0, 7, 30, 0));
+        assert!(alarm.rings_soon(), "ringing");
+        alarm.snooze();
+        assert!(alarm.rings_soon(), "snoozed");
+        alarm.stop();
+        assert!(!alarm.rings_soon());
+        alarm.switch_off();
+        alarm.tick(at(1, 7, 29, 0));
+        assert!(!alarm.rings_soon(), "off");
     }
 
     #[test]

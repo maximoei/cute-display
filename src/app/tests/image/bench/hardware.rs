@@ -4,6 +4,7 @@ use app::Hardware;
 use hal::Fault;
 use hal_testing::audio::StubBriefSpeaker;
 use hal_testing::display::StubPanel;
+use hal_testing::firmware::StubFirmwareSlots;
 use hal_testing::http::StubHttpClient;
 use hal_testing::input::{FakeButton, FakeWheel};
 use hal_testing::light::FakeLight;
@@ -27,6 +28,7 @@ impl Hardware for TestHardware {
     type Wifi = StubWifiStation;
     type Http = StubHttpClient;
     type Udp = StubUdpClient;
+    type Firmware = StubFirmwareSlots;
     type System = StubSystemMonitor;
     type Steady = FakeSteppedClock;
 

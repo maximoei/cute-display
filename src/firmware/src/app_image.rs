@@ -10,6 +10,7 @@ use std::time::Duration;
 use app::{Devices, Hardware};
 use drivers::button::Button;
 use drivers::ds3231::Ds3231Clock;
+use drivers::esp_firmware_slots::EspFirmwareSlots;
 use drivers::esp_system::EspSystem;
 use drivers::esp_wifi::EspWifiRadio;
 use drivers::heap_bytes::PsramBytes;
@@ -54,6 +55,7 @@ impl<Http: HttpClient + Send + 'static, Udp: UdpClient + Send + 'static> Hardwar
     type Wifi = EspWifiRadio;
     type Http = Http;
     type Udp = Udp;
+    type Firmware = EspFirmwareSlots;
     type System = EspSystem;
     type Steady = StdSteadyClock;
 
@@ -103,6 +105,7 @@ where
         wifi: board.wifi,
         https,
         udp,
+        firmware: EspFirmwareSlots,
         system: board.system,
         steady: StdSteadyClock,
     };

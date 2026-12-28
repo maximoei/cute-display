@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use domain::apps::{AppId, Foreground};
 use domain::clock::Clock;
+use domain::firmware_update::FirmwareUpdate;
 use domain::lighting::Lighting;
 use domain::settings::Settings;
 use embedded_graphics::pixelcolor::BinaryColor;
@@ -31,6 +32,7 @@ pub(crate) struct Presentation<E, B, P, R, T> {
     pub started: Instant,
     pub clock: Clock,
     pub settings: Settings,
+    pub update: FirmwareUpdate,
     pub shown_white_on_black: bool,
 }
 
@@ -38,7 +40,7 @@ impl<E: RotaryEncoder, B: PushButton, P: EpaperDisplay, R: FnMut(Vec<String>), T
     pub fn run(mut self, foreground: Foreground, lighting: Lighting, apps: Vec<AppOnScreen>) {
         let offered = apps.iter().map(|app| app.offered).collect();
         let mut screens: Vec<Hosted<Frame>> = apps.into_iter().map(|app| Hosted { app: app.offered.app, screen: app.screen }).collect();
-        let system = SystemScreen::new(foreground.clone(), self.settings.clone(), crate::image::VERSION, offered);
+        let system = SystemScreen::new(foreground.clone(), self.settings.clone(), self.update.clone(), crate::image::VERSION, offered);
         screens.push(Hosted { app: AppId::SYSTEM, screen: Box::new(system) });
         let Some(mut shell) = Shell::new(foreground, self.settings.clone(), screens) else {
             log::error!("ui: no app to show");
@@ -114,7 +116,7 @@ mod tests {
     fn weather_in_front(settings: &Settings) -> Shell<Frame> {
         let foreground = Foreground::new(AppId::new("weather"));
         let offered = vec![OfferedApp { app: AppId::new("weather"), title: "Weather" }];
-        let system = SystemScreen::new(foreground.clone(), settings.clone(), crate::image::VERSION, offered);
+        let system = SystemScreen::new(foreground.clone(), settings.clone(), FirmwareUpdate::default(), crate::image::VERSION, offered);
         let screens = vec![
             Hosted { app: AppId::new("weather"), screen: Box::new(StubScreen) as Box<dyn HostedScreen<Frame>> },
             Hosted { app: AppId::SYSTEM, screen: Box::new(system) },
@@ -140,6 +142,7 @@ mod tests {
             started,
             clock: FakeTimeKeeper::default().offline_clock(),
             settings: settings.clone(),
+            update: FirmwareUpdate::default(),
             shown_white_on_black: false,
         };
         let lighting = Lighting::new(Box::new(StubLight(Arc::default())), Box::new(StubLight(Arc::default())), settings.clone());
@@ -171,6 +174,7 @@ mod tests {
             started: Instant::now(),
             clock: FakeTimeKeeper::default().offline_clock(),
             settings: settings.clone(),
+            update: FirmwareUpdate::default(),
             shown_white_on_black: false,
         };
         let mut shell = weather_in_front(&settings);
@@ -221,6 +225,7 @@ mod tests {
             started,
             clock: clock.clone(),
             settings: settings.clone(),
+            update: FirmwareUpdate::default(),
             shown_white_on_black: false,
         };
         let mut shell = weather_in_front(&settings);

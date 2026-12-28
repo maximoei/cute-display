@@ -4,6 +4,9 @@ use infrastructure::own_directory::CardDirectory;
 
 pub const PROJECT: &str = "cute-display";
 pub const OWN_DIRECTORY: CardDirectory = CardDirectory::new("cute-display");
+/// Where `infrastructure::published_firmware` finds the newest release: the release that
+/// GitHub marks as the latest one, never a pre-release.
+pub const NEWEST_FIRMWARE: &str = "https://github.com/maximoei/cute-display/releases/latest/download/update.conf";
 pub const VERSION: &str = env!("CUTE_DISPLAY_VERSION");
 
 /// In a const context, as in the images' description, a `text` that leaves no room for the

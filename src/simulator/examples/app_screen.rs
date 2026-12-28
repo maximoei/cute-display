@@ -7,6 +7,7 @@
 use std::time::Instant;
 
 use alarm::{AlarmClock, AlarmScreen, AlarmSettings, AlarmSettingsStore, Ringer, Ringtone, Volume};
+use domain::firmware_update::FirmwareUpdate;
 use domain::apps::{AppId, Foreground};
 use domain::calendar::{Date, Weekday};
 use domain::clock::{Clock, TimeKeeper, TimeSource, TimeZoneSource};
@@ -287,7 +288,7 @@ fn main() -> std::io::Result<()> {
         Hosted { app: breathe::ID, screen: Box::new(BreatheScreen::new(breathing.clone())) },
     ];
     let offered = catalog::APPS.iter().map(|app| OfferedApp { app: app.id, title: app.title }).collect();
-    let system = SystemScreen::new(foreground.clone(), settings.clone(), "2026.9.0", offered);
+    let system = SystemScreen::new(foreground.clone(), settings.clone(), FirmwareUpdate::default(), "2026.9.0", offered);
     screens.push(Hosted { app: AppId::SYSTEM, screen: Box::new(system) });
     let Some(mut shell) = Shell::new(foreground.clone(), settings.clone(), screens) else {
         return Ok(());

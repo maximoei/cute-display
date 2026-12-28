@@ -40,7 +40,7 @@ The apps run on the engine. `catalog` lists them, and both composition roots use
 | `domain`         | The concepts that every app uses (the foreground app, settings, lighting, the time, the device's place, sound…). The contracts the engine gives to apps. The contracts it needs from the outside world. It speaks in intents (`request_refresh`, `choose_next_backlight`), never in controls ("yellow pressed") | nothing          |
 | `infrastructure` | The domain's contracts, implemented on the HAL. Also HAL contracts that are built from two implementations (a button, a wheel), shared by two users (the RTC), or limited to the image's directory on the card. For the test image: HTTP and UDP sent to stubs on the local network | `domain`, `hal`, `conf_text` |
 | `conf_text`      | The device's conf files, as `key = value` lines: the engine's files, and the files of any app that uses this format | nothing |
-| `hal`            | Contracts with the hardware: display, encoder, buttons, lights, speaker, clock, thermometer, storage, radio, HTTP, UDP, I2C bus, power, system, and the steady clock that the app image runs on | nothing          |
+| `hal`            | Contracts with the hardware: display, encoder, buttons, lights, speaker, clock, thermometer, storage, radio, HTTP, UDP, I2C bus, power, system, the firmware slots, and the steady clock that the app image runs on | nothing          |
 | `drivers`        | Implementations of `hal` for the board's chips                                                 | `hal`            |
 | `hal_testing`, `domain_testing` | For tests only: test doubles of the `hal` contracts and of the contracts that `domain` needs from the outside world. Also the checks that every implementation of a contract must pass, both the doubles and the real ones | `hal`; `domain` |
 | `ui_testing`     | For tests only: the rendering references that a screen's drawing is compared with | `hal` |
@@ -114,7 +114,7 @@ faster than real time:
 | buttons  | the button pins        | presses must be counted while the other threads are busy |
 | speaker  | the speaker            | playing blocks until the sound ends or is stopped  |
 | maintenance | the input of the USB console (of a Unix socket in the simulator) | it waits for lines from a computer |
-| network  | the Wi-Fi, HTTPS and UDP clients, for the time and each app's `fetch` | a fetch waits for the network for several seconds. There is only one thread because each network stack uses internal RAM |
+| network  | the Wi-Fi, HTTPS and UDP clients, for the time, each app's `fetch`, and the firmware updates | a fetch waits for the network for several seconds. There is only one thread because each network stack uses internal RAM |
 
 ## Where things are
 

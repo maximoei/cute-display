@@ -18,6 +18,9 @@ What changes from one release to the next, for people who own the clock.
 - [Alarm clock](docs/apps/alarm/README.md#the-wake-up-light): you can set how long before
   the alarm the light comes up, up to an hour or not at all, and how bright it gets. It
   now starts more softly.
+- [System](docs/apps/system/README.md#updates): the clock can update itself over Wi-Fi,
+  when you ask for it in the system app. It goes back to the version before if the new one
+  crashes at its start.
 
 ## 2026.10.1
 

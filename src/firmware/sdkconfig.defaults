@@ -36,3 +36,7 @@ CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
 # The images' description (firmware::image_description!) has no compile time: its version
 # says which build it is.
 CONFIG_APP_COMPILE_TIME_DATE=n
+
+# An update over Wi-Fi is not confirmed until it has run for a while. This makes the app
+# mark it so. The bootloader built with it is never flashed: the clock keeps Habity's.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

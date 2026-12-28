@@ -3,7 +3,10 @@ mod drawing;
 mod minimal_drawing;
 mod ui_state;
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use domain::apps::{AppId, Foreground};
+use domain::firmware_update::{FirmwareUpdate, UpdateState};
 use domain::settings::{BacklightBrightness, BacklightDuration, Look, ReadingLamp, Settings, WhiteOnBlack};
 
 pub use ui_state::{AppRow, Choice, Current, SettingRow, SystemUiState};
@@ -19,10 +22,11 @@ enum Setting {
     ReadingLamp,
     Look,
     WhiteOnBlack,
+    Update,
 }
 
 impl Setting {
-    const ALL: [Self; 5] = [Self::Backlight, Self::Brightness, Self::ReadingLamp, Self::Look, Self::WhiteOnBlack];
+    const ALL: [Self; 6] = [Self::Backlight, Self::Brightness, Self::ReadingLamp, Self::Look, Self::WhiteOnBlack, Self::Update];
 
     fn name(self) -> &'static str {
         match self {
@@ -31,6 +35,7 @@ impl Setting {
             Self::ReadingLamp => "Reading lamp",
             Self::Look => "Look",
             Self::WhiteOnBlack => "White on black",
+            Self::Update => "Update",
         }
     }
 }
@@ -90,9 +95,24 @@ fn white_on_black_label(when: WhiteOnBlack) -> &'static str {
     }
 }
 
+/// The progress in steps of ten, because each new label refreshes the screen.
+fn update_label(state: &UpdateState) -> String {
+    match state {
+        UpdateState::NotAsked => "check".into(),
+        UpdateState::Checking => "checking".into(),
+        UpdateState::UpToDate => "up to date".into(),
+        UpdateState::Available => "install".into(),
+        UpdateState::NotNow => "not now".into(),
+        UpdateState::Installing { percent } => format!("{}%", percent / 10 * 10),
+        UpdateState::Restarting => "restarting".into(),
+        UpdateState::Failed(_) => "failed".into(),
+    }
+}
+
 pub struct SystemScreen {
     foreground: Foreground,
     settings: Settings,
+    update: FirmwareUpdate,
     version: &'static str,
     offered: Vec<OfferedApp>,
     chosen_row: usize,
@@ -101,8 +121,8 @@ pub struct SystemScreen {
 }
 
 impl SystemScreen {
-    pub fn new(foreground: Foreground, settings: Settings, version: &'static str, offered: Vec<OfferedApp>) -> Self {
-        Self { foreground, settings, version, offered, chosen_row: 0, brightness_to_put_back: None }
+    pub fn new(foreground: Foreground, settings: Settings, update: FirmwareUpdate, version: &'static str, offered: Vec<OfferedApp>) -> Self {
+        Self { foreground, settings, update, version, offered, chosen_row: 0, brightness_to_put_back: None }
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -134,6 +154,7 @@ impl SystemScreen {
             }
             Setting::Look => vec![Choice { label: look_label(self.settings.look()).into(), current: Current::Yes }],
             Setting::WhiteOnBlack => vec![Choice { label: white_on_black_label(self.settings.white_on_black()).into(), current: Current::Yes }],
+            Setting::Update => vec![Choice { label: update_label(&self.update.state()), current: Current::Yes }],
         }
     }
 
@@ -174,9 +195,16 @@ impl Screen for SystemScreen {
     }
 
     fn left(&mut self) {
+        self.update.forget_answer();
         if self.brightness_to_put_back.take().is_some() {
             self.settings.keep();
         }
+    }
+
+    fn version(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        update_label(&self.update.state()).hash(&mut hasher);
+        hasher.finish()
     }
 
     fn on_input(&mut self, input: Input) {
@@ -195,6 +223,7 @@ impl Screen for SystemScreen {
                 Some(Row::Setting(Setting::ReadingLamp)) => self.settings.choose_next_reading_lamp(),
                 Some(Row::Setting(Setting::Look)) => self.settings.choose_next_look(),
                 Some(Row::Setting(Setting::WhiteOnBlack)) => self.settings.choose_next_white_on_black(),
+                Some(Row::Setting(Setting::Update)) => self.update.ask_for_next_step(),
                 None => {}
             },
             Input::Press(Button::Yellow) => self.foreground.close_system(),
@@ -218,7 +247,7 @@ mod tests {
         let foreground = Foreground::new(app.app);
         let settings = Settings::load(Box::new(StubSettingsStore));
         foreground.open_system();
-        let mut screen = SystemScreen::new(foreground.clone(), settings.clone(), "2026.9.0", OFFERED.into());
+        let mut screen = SystemScreen::new(foreground.clone(), settings.clone(), FirmwareUpdate::default(), "2026.9.0", OFFERED.into());
         Screen::entered(&mut screen);
         (screen, foreground, settings)
     }
@@ -301,6 +330,25 @@ mod tests {
     }
 
     #[test]
+    fn a_press_asks_for_an_update_and_leaving_does_not_stop_it() {
+        let foreground = Foreground::new(WEATHER.app);
+        let update = FirmwareUpdate::default();
+        let mut screen = SystemScreen::new(foreground, Settings::load(Box::new(StubSettingsStore)), update.clone(), "2026.9.0", OFFERED.into());
+        turn_to(&mut screen, "Update");
+        assert_eq!(current(&screen.ui_state().settings[5]), ["check"]);
+        input(&mut screen, Input::Press(Button::Long));
+        assert_eq!(current(&screen.ui_state().settings[5]), ["checking"]);
+        Screen::left(&mut screen);
+        assert_eq!(update.state(), UpdateState::Checking);
+    }
+
+    #[test]
+    fn the_progress_of_an_update_moves_in_steps_of_ten() {
+        let label = |percent| update_label(&UpdateState::Installing { percent });
+        assert_eq!([0, 9, 10, 57, 100].map(label), ["0%", "0%", "10%", "50%", "100%"]);
+    }
+
+    #[test]
     fn the_yellow_button_goes_back_without_changing_anything() {
         let (mut screen, foreground, settings) = opened_from(RADAR);
         input(&mut screen, Input::Turn(1));
@@ -313,7 +361,7 @@ mod tests {
     fn every_app_offered_is_listed_then_the_settings() {
         let state = opened_from(WEATHER).0.ui_state();
         assert_eq!(state.apps.iter().map(|app| app.title).collect::<Vec<_>>(), ["Alarm clock", "Weather", "Radar"]);
-        assert_eq!(state.settings.iter().map(|setting| setting.name).collect::<Vec<_>>(), ["Backlight", "Brightness", "Reading lamp", "Look", "White on black"]);
+        assert_eq!(state.settings.iter().map(|setting| setting.name).collect::<Vec<_>>(), ["Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Update"]);
     }
 
     #[test]
@@ -325,13 +373,13 @@ mod tests {
     fn the_chosen_row_goes_through_the_apps_then_the_settings_and_wraps_around_both_ways() {
         let (mut screen, _, _) = opened_from(ALARM);
         let mut seen = Vec::new();
-        for _ in 0..8 {
+        for _ in 0..9 {
             input(&mut screen, Input::Turn(1));
             seen.extend(names_on_chosen_rows(&screen.ui_state()));
         }
-        assert_eq!(seen, ["Weather", "Radar", "Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Alarm clock"]);
+        assert_eq!(seen, ["Weather", "Radar", "Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Update", "Alarm clock"]);
         input(&mut screen, Input::Turn(-1));
-        assert_eq!(names_on_chosen_rows(&screen.ui_state()), ["White on black"]);
+        assert_eq!(names_on_chosen_rows(&screen.ui_state()), ["Update"]);
     }
 
     #[test]
@@ -341,7 +389,7 @@ mod tests {
         input(&mut screen, Input::Press(Button::Long));
         let state = screen.ui_state();
         let labels = |setting: &SettingRow| setting.choices.iter().map(|choice| choice.label.clone()).collect::<Vec<_>>();
-        let [backlight, brightness, lamp, look, _] = &state.settings[..] else { panic!("{state:?}") };
+        let [backlight, brightness, lamp, look, ..] = &state.settings[..] else { panic!("{state:?}") };
         assert_eq!(labels(backlight), ["5 s", "10 s", "30 s", "always"]);
         assert_eq!(current(backlight), ["10 s"]);
         assert_eq!(labels(brightness), ["20%"]);

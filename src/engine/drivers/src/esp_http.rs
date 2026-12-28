@@ -9,6 +9,9 @@ use hal::Fault;
 
 use crate::or_fault::OrFault;
 
+/// For the request line and one header. A release on GitHub is at an address of about a
+/// thousand characters, and the default is 512 bytes.
+const HEADER_BYTES: usize = 4 * 1024;
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// HTTP and HTTPS, trusting the certificate authorities that ESP-IDF includes.
@@ -26,6 +29,8 @@ impl HttpClient for EspHttpsClient {
     fn fetch(&mut self, url: &str, read: &mut dyn FnMut(&mut dyn Read) -> Result<(), Fault>) -> Result<(), Fault> {
         let configuration = Configuration {
             timeout: Some(TIMEOUT),
+            buffer_size: Some(HEADER_BYTES),
+            buffer_size_tx: Some(HEADER_BYTES),
             crt_bundle_attach: Some(esp_crt_bundle_attach),
             ..Default::default()
         };

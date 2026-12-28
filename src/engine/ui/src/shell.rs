@@ -111,6 +111,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    use domain::firmware_update::FirmwareUpdate;
     use domain::settings::Look;
     use domain_testing::settings::StubSettingsStore;
     use hal::display::{Frame, HEIGHT, VISIBLE_WIDTH, WIDTH};
@@ -214,7 +215,7 @@ mod tests {
             Hosted { app: RADAR, screen: Box::new(radar.clone()) },
             Hosted {
                 app: AppId::SYSTEM,
-                screen: Box::new(SystemScreen::new(foreground.clone(), settings.clone(), "2026.9.0", offered)),
+                screen: Box::new(SystemScreen::new(foreground.clone(), settings.clone(), FirmwareUpdate::default(), "2026.9.0", offered)),
             },
         ];
         (Shell::new(foreground.clone(), settings.clone(), screens).unwrap(), weather, radar)

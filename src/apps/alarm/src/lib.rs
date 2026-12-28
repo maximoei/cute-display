@@ -80,4 +80,8 @@ impl AppService for AlarmWithForecast {
     fn light(&self) -> Level {
         self.alarm.light()
     }
+
+    fn has_to_keep_running(&self) -> bool {
+        self.alarm.rings_soon()
+    }
 }

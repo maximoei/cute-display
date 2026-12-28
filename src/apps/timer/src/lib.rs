@@ -45,4 +45,8 @@ impl AppService for TimerService {
     fn light(&self) -> Level {
         self.0.wake_light()
     }
+
+    fn has_to_keep_running(&self) -> bool {
+        self.0.state() != TimerState::Set
+    }
 }

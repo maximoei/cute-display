@@ -15,7 +15,7 @@ const SECTION_GAP: i32 = 6;
 const COLUMN_GAP: i32 = 16;
 const BAR_PADDING: i32 = 3;
 const ROW_GAP: i32 = 4;
-const SETTING_GAP: i32 = 8;
+const SETTING_GAP: i32 = 1;
 const MORE_ARROW_WIDTH: i32 = 10;
 const MORE_ARROW_HEIGHT: i32 = 6;
 
@@ -134,7 +134,7 @@ mod tests {
     const AREA: Rectangle = Rectangle::new(Point::new(8, 8), Size::new(382, 224));
 
     const APPS: [&str; 3] = ["Alarm clock", "Weather", "Radar"];
-    const SETTINGS: [&str; 5] = ["Backlight", "Brightness", "Reading lamp", "Look", "White on black"];
+    const SETTINGS: [&str; 6] = ["Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Update"];
 
     fn state_choosing(chosen: &str) -> SystemUiState {
         let mark = |name: &str| if name == chosen { Mark::Chosen } else { Mark::Plain };
@@ -152,6 +152,7 @@ mod tests {
                 SettingRow { name: SETTINGS[2], mark: mark(SETTINGS[2]), choices: choices(&["off", "10%", "30%", "50%", "100%"]) },
                 SettingRow { name: SETTINGS[3], mark: mark(SETTINGS[3]), choices: vec![Choice { label: "full".into(), current: Current::Yes }] },
                 SettingRow { name: SETTINGS[4], mark: mark(SETTINGS[4]), choices: vec![Choice { label: "always".into(), current: Current::Yes }] },
+                SettingRow { name: SETTINGS[5], mark: mark(SETTINGS[5]), choices: vec![Choice { label: "check".into(), current: Current::Yes }] },
             ],
             hint: "wheel: choose   click or long: open or change   yellow: back",
         }

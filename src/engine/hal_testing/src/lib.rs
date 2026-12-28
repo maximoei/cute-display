@@ -8,6 +8,7 @@
 pub mod audio;
 pub mod clock;
 pub mod display;
+pub mod firmware;
 pub mod http;
 pub mod input;
 pub mod light;

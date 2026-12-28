@@ -6,6 +6,7 @@ use app::Devices;
 use hal::Fault;
 use hal_testing::audio::StubBriefSpeaker;
 use hal_testing::display::StubPanel;
+use hal_testing::firmware::StubFirmwareSlots;
 use hal_testing::http::StubHttpClient;
 use hal_testing::input::{FakeButton, FakeWheel};
 use hal_testing::light::FakeLight;
@@ -46,6 +47,7 @@ pub struct Image {
     pub front_light: FakeLight,
     pub reading_lamp: FakeLight,
     pub speaker: StubBriefSpeaker,
+    pub firmware: StubFirmwareSlots,
     said: Arc<Mutex<Vec<String>>>,
 }
 
@@ -72,6 +74,7 @@ impl Image {
             front_light: FakeLight::default(),
             reading_lamp: FakeLight::default(),
             speaker: StubBriefSpeaker::default(),
+            firmware: StubFirmwareSlots::default(),
             said: Arc::default(),
         };
         let devices = Devices::<TestHardware> {
@@ -88,6 +91,7 @@ impl Image {
             wifi: image.wifi.clone(),
             https: image.http.clone(),
             udp: image.udp.clone(),
+            firmware: image.firmware.clone(),
             system: StubSystemMonitor,
             steady: image.clock.clone(),
         };

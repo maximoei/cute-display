@@ -2,6 +2,7 @@ use std::thread;
 use std::time::Duration;
 
 use domain::clock::Clock;
+use domain::firmware_update::FirmwareUpdater;
 use hal::http::HttpClient;
 use hal::radio::WifiStation;
 use hal::steady::SteadyClock;
@@ -20,6 +21,7 @@ const NETWORK_PERIOD: Duration = Duration::from_secs(1);
 pub(crate) fn start<W, H, U, S, M, T>(
     clock: Clock,
     services: Vec<Service>,
+    mut updater: FirmwareUpdater,
     internet: Option<SharedInternet<W, H, U, S>>,
     system: M,
     steady: T,
@@ -55,6 +57,7 @@ where
                     service.fetch(now);
                 }
             }
+            updater.do_what_was_asked(|| !services.iter().any(|(_, service)| service.has_to_keep_running()));
             if let Some(internet) = &internet {
                 internet.release_if_idle();
             }

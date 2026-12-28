@@ -22,8 +22,26 @@ version of Cute Display is running.
 - **White on black**: never, at night (from 22:30 to 7:00), or always. The whole screen
   flashes once when the colours change.
 
+- **Update**: see [below](#updates).
+
 They are kept on the SD card in `cute-display/settings.conf`. The device writes this
 file. Without a card, they are kept only until the power goes off.
+
+## Updates
+
+- Choose **Update** and press the **long button**: the clock looks for a newer version on
+  the Internet. It shows **up to date**, or **install**.
+- On **install**, press the **long button** again. The clock shows how much it has
+  received, then restarts on the new version. Keep it plugged in.
+- **Not now**: an alarm rings within 15 minutes, or the timer is in use. Try again later.
+- **Failed**: the clock could not reach the Internet, or the new version did not arrive
+  whole. The clock keeps the version it has. The log on the USB cable says why.
+- The clock never updates by itself. Your settings and alarms stay.
+- If the new version crashes in its first minute, the clock starts the version before it.
+
+The clock keeps two versions: the one that runs, and the one before it. So the first
+update erases what the other slot holds, which can be a version of Habity's firmware. The
+one that the clock was shipped with is never erased.
 
 ## Where the device is
 

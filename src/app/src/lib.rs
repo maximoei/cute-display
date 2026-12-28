@@ -13,11 +13,13 @@ use std::time::Duration;
 
 use domain::apps::{self, AppId, AppService, Foreground};
 use domain::clock::Clock;
+use domain::firmware_update::{FirmwareUpdate, FirmwareUpdater};
 use domain::lighting::{Level, Lighting};
 use domain::settings::{Settings, SettingsStore};
 use hal::audio::Speaker;
 use hal::clock::RealTimeClock;
 use hal::display::{EpaperDisplay, Frame};
+use hal::firmware::FirmwareSlots;
 use hal::http::HttpClient;
 use hal::input::{PushButton, RotaryEncoder};
 use hal::light::DimmableLight;
@@ -32,6 +34,7 @@ use infrastructure::hal_light::HalLight;
 use infrastructure::internet::{NoInternet, OnDemandInternet, SharedInternet};
 use infrastructure::ntp::NtpServer;
 use infrastructure::own_directory::{CardDirectory, OwnDirectory};
+use infrastructure::published_firmware::PublishedFirmware;
 use infrastructure::rtc_keeper::RtcKeeper;
 use infrastructure::settings_file::{SettingsFile, Unkept};
 use infrastructure::speaker_sound;
@@ -42,6 +45,8 @@ use crate::controls::Controls;
 use crate::engine_services::EngineServices;
 use crate::presentation::{AppOnScreen, Presentation};
 
+/// A new firmware that ran this long without a crash is kept.
+const PROVEN_AFTER: Duration = Duration::from_secs(60);
 const MAIN_PERIOD: Duration = Duration::from_millis(100);
 
 pub trait Hardware {
@@ -55,6 +60,7 @@ pub trait Hardware {
     type Wifi: WifiStation + Send + 'static;
     type Http: HttpClient + Send + 'static;
     type Udp: UdpClient + Send + 'static;
+    type Firmware: FirmwareSlots + Clone + Send + 'static;
     type System: SystemMonitor + Send + 'static;
     type Steady: SteadyClock + Clone + Send + 'static;
 
@@ -80,6 +86,7 @@ pub struct Devices<H: Hardware> {
     pub wifi: H::Wifi,
     pub https: H::Http,
     pub udp: H::Udp,
+    pub firmware: H::Firmware,
     pub system: H::System,
     pub steady: H::Steady,
 }
@@ -135,7 +142,10 @@ pub fn run<H: Hardware>(
     }
     foreground.bring_to_front(front_at_start(&services));
 
-    network::start(clock.clone(), services.clone(), internet, devices.system, steady.clone(), H::NETWORK_STACK_BYTES)?;
+    let update = FirmwareUpdate::default();
+    let releases = PublishedFirmware::new(image::NEWEST_FIRMWARE, engine_services.internet(), devices.firmware.clone());
+    let updater = FirmwareUpdater::new(update.clone(), Box::new(releases), image::VERSION);
+    network::start(clock.clone(), services.clone(), updater, internet, devices.system, steady.clone(), H::NETWORK_STACK_BYTES)?;
 
     let controls = Controls {
         wheel: devices.wheel,
@@ -143,7 +153,7 @@ pub fn run<H: Hardware>(
         yellow_button: devices.yellow_button,
         long_button: devices.long_button,
     };
-    let presentation = Presentation { controls, panel: devices.panel, read_out, steady: steady.clone(), started: steady.now(), clock: clock.clone(), settings, shown_white_on_black: false };
+    let presentation = Presentation { controls, panel: devices.panel, read_out, steady: steady.clone(), started: steady.now(), clock: clock.clone(), settings, update, shown_white_on_black: false };
     let shown_lighting = lighting.clone();
     thread::Builder::new()
         .name("ui".into())
@@ -151,8 +161,15 @@ pub fn run<H: Hardware>(
         .spawn(move || presentation.run(foreground, shown_lighting, screens))
         .map_err(Fault::new)?;
 
+    let started = steady.now();
+    let mut unproven = Some(devices.firmware);
     loop {
         let now = steady.now();
+        if now.saturating_duration_since(started) >= PROVEN_AFTER {
+            if let Some(Err(fault)) = unproven.take().map(|mut firmware| firmware.confirm()) {
+                log::warn!("firmware: {fault}");
+            }
+        }
         clock.tick(now);
         let local = clock.now();
         for (_, service) in &services {
