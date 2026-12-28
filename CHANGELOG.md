@@ -15,6 +15,9 @@ What changes from one release to the next, for people who own the clock.
 - [Alarm clock](docs/apps/alarm/README.md#the-morning-update): after you stop the alarm,
   the clock can play a spoken morning update, a sound that a home automation server on
   your network prepares. It is off until you set it up.
+- [Alarm clock](docs/apps/alarm/README.md#the-wake-up-light): you can set how long before
+  the alarm the light comes up, up to an hour or not at all, and how bright it gets. It
+  now starts more softly.
 
 ## 2026.10.1
 

@@ -13,9 +13,9 @@ use domain::lighting::Level;
 use domain::time::{LocalTime, TimeOfDay};
 pub use domain::sound::Volume;
 
+use crate::domain::wake_up_light::WakeUpLight;
 use crate::ID;
 
-pub const SUNRISE: Duration = Duration::from_secs(30 * 60);
 pub const SNOOZE: Duration = Duration::from_secs(9 * 60);
 /// Also the longest time by which the clock can jump past an alarm, and the alarm still
 /// rings.
@@ -67,6 +67,7 @@ pub enum Ringtone {
 pub struct AlarmSettings {
     pub schedule: AlarmSchedule,
     pub ringtone: Ringtone,
+    pub wake_up_light: WakeUpLight,
 }
 
 pub trait AlarmSettingsStore: Send {
@@ -105,6 +106,8 @@ struct Inner {
     sounding: bool,
     stopped_by_hand: bool,
     woken: bool,
+    /// The light shines at its full brightness, for a person who is setting it.
+    showing_light: bool,
     revision: u64,
     store: Box<dyn AlarmSettingsStore>,
     ringer: Box<dyn Ringer>,
@@ -118,7 +121,7 @@ impl AlarmClock {
     pub fn new(mut store: Box<dyn AlarmSettingsStore>, ringer: Box<dyn Ringer>, foreground: Foreground) -> Self {
         let settings = store.load().unwrap_or_default();
         let (phase, last_reading) = (Phase::Waiting, None);
-        let inner = Inner { settings, phase, last_reading, sounding: false, stopped_by_hand: false, woken: false, revision: 0, store, ringer, foreground };
+        let inner = Inner { settings, phase, last_reading, sounding: false, stopped_by_hand: false, woken: false, showing_light: false, revision: 0, store, ringer, foreground };
         Self(Arc::new(Mutex::new(inner)))
     }
 
@@ -157,6 +160,23 @@ impl AlarmClock {
             inner.phase = Phase::Waiting;
             inner.sound();
         }
+    }
+
+    pub fn wake_up_light(&self) -> WakeUpLight {
+        self.lock().settings.wake_up_light
+    }
+
+    pub fn set_wake_up_light(&self, light: WakeUpLight) {
+        self.change_settings(|settings| settings.wake_up_light = light);
+    }
+
+    /// Until [`Self::stop_showing_light`], or until the alarm rings.
+    pub fn show_light(&self) {
+        self.lock().showing_light = true;
+    }
+
+    pub fn stop_showing_light(&self) {
+        self.lock().showing_light = false;
     }
 
     pub fn state(&self) -> AlarmState {
@@ -215,13 +235,17 @@ impl AlarmClock {
         }
     }
 
-    pub fn sunrise(&self) -> Level {
+    pub fn light(&self) -> Level {
         let inner = self.lock();
+        let light = inner.settings.wake_up_light;
+        if inner.showing_light {
+            return light.full();
+        }
         match (inner.phase, inner.last_reading) {
-            (Phase::Ringing { .. } | Phase::Snoozed { .. }, _) => Level::percent(100),
+            (Phase::Ringing { .. } | Phase::Snoozed { .. }, _) => light.full(),
             (Phase::Waiting | Phase::Previewing, Some(now)) => inner.next_alarm().map_or(Level::OFF, |alarm| {
                 let ahead = alarm.seconds_since_epoch() - now.seconds_since_epoch();
-                percent_of(seconds(SUNRISE) - ahead, seconds(SUNRISE))
+                light.level(Duration::from_secs(u64::try_from(ahead).unwrap_or(0)))
             }),
             (Phase::Waiting | Phase::Previewing, None) => Level::OFF,
         }
@@ -280,6 +304,7 @@ impl Inner {
 
     fn enter(&mut self, phase: Phase) {
         self.phase = phase;
+        self.showing_light = false;
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -496,7 +521,7 @@ mod tests {
         let alarm = AlarmClock::new(Box::new(FakeAlarmSettingsStore::default()), Box::new(StubRinger::default()), Foreground::new(WEATHER));
         alarm.set_time_on(Weekday::Saturday, seven_thirty());
         alarm.switch_on();
-        assert_eq!(alarm.sunrise(), Level::OFF, "before any reading, the time is unknown");
+        assert_eq!(alarm.light(), Level::OFF, "before any reading, the time is unknown");
         alarm.tick(at(0, 7, 30, 1));
         assert_eq!(alarm.state(), AlarmState::Waiting { next: Some(at(7, 7, 30, 0)) });
     }
@@ -537,17 +562,55 @@ mod tests {
     }
 
     #[test]
-    fn the_sun_rises_over_the_half_hour_before_and_stays_up_until_stopped() {
+    fn the_light_rises_over_the_half_hour_before_and_stays_on_until_stopped() {
         let (alarm, _, _) = alarm_clock();
         alarm.tick(at(0, 6, 59, 59));
-        assert_eq!(alarm.sunrise(), Level::OFF);
+        assert_eq!(alarm.light(), Level::OFF);
         alarm.tick(at(0, 7, 15, 0));
-        assert_eq!(alarm.sunrise(), Level::percent(50));
+        assert_eq!(alarm.light(), Level::percent(25));
         alarm.tick(at(0, 7, 30, 0));
         alarm.snooze();
-        assert_eq!(alarm.sunrise(), Level::percent(100));
+        assert_eq!(alarm.light(), Level::percent(100));
         alarm.stop();
-        assert_eq!(alarm.sunrise(), Level::OFF);
+        assert_eq!(alarm.light(), Level::OFF);
+    }
+
+    #[test]
+    fn the_light_takes_the_minutes_and_the_brightness_chosen() {
+        let (alarm, _, _) = alarm_clock();
+        alarm.set_wake_up_light(WakeUpLight::default().with_minutes(10).unwrap().with_brightness_percent(40).unwrap());
+        alarm.tick(at(0, 7, 20, 0));
+        assert_eq!(alarm.light(), Level::OFF);
+        alarm.tick(at(0, 7, 25, 0));
+        assert_eq!(alarm.light(), Level::percent(10));
+        alarm.tick(at(0, 7, 30, 0));
+        assert_eq!(alarm.light(), Level::percent(40));
+    }
+
+    #[test]
+    fn without_a_wake_up_light_the_alarm_rings_in_the_dark() {
+        let (alarm, ringer, _) = alarm_clock();
+        alarm.set_wake_up_light(WakeUpLight::default().with_minutes(0).unwrap());
+        alarm.tick(at(0, 7, 29, 59));
+        assert_eq!(alarm.light(), Level::OFF);
+        alarm.tick(at(0, 7, 30, 0));
+        assert_eq!(alarm.light(), Level::OFF);
+        assert!(ringer.volume().is_some());
+    }
+
+    #[test]
+    fn the_light_shown_goes_out_when_done_or_when_the_alarm_is_stopped() {
+        let (alarm, _, _) = alarm_clock();
+        alarm.show_light();
+        assert_eq!(alarm.light(), Level::percent(100));
+        alarm.stop_showing_light();
+        assert_eq!(alarm.light(), Level::OFF);
+
+        alarm.tick(at(0, 7, 29, 59));
+        alarm.show_light();
+        alarm.tick(at(0, 7, 30, 0));
+        alarm.stop();
+        assert_eq!(alarm.light(), Level::OFF);
     }
 
     #[test]
@@ -608,9 +671,11 @@ mod tests {
         alarm.set_time_on(Weekday::Tuesday, TimeOfDay::new(6, 0));
         alarm.switch_on();
         alarm.set_ringtone(zen());
+        let light = WakeUpLight::default().longer_by(2);
+        alarm.set_wake_up_light(light);
         let again = AlarmClock::new(Box::new(store), Box::new(StubRinger::default()), foreground);
         assert_eq!(again.schedule(), alarm.schedule());
         assert!(again.schedule().enabled);
-        assert_eq!(again.ringtone(), zen());
+        assert_eq!((again.ringtone(), again.wake_up_light()), (zen(), light));
     }
 }

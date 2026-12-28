@@ -6,16 +6,18 @@ choose another order, so it is on screen when the device starts.
 
 - **Yellow**: turns the alarm on or off. The wake-up times are kept.
 - **Wheel**: shows the weather of later hours. Turn it back to return.
-- **Long button**: opens the settings, a wake-up time for each day and the ringtone. It
-  starts on today.
+- **Long button**: opens the settings: a wake-up time for each day, the ringtone and the
+  wake-up light. It starts on today.
   - **Wheel**: choose a day. **Long button**: set its hour, then its minutes.
   - Turning the hour above 23 or below 0 turns the alarm off for that day.
   - **Wheel** after Sunday: the ringtone. Press the **long button**, then turn the
     **wheel** to go through the ringtones. Each one plays softly. **Long button**: done.
-  - **Yellow**: while you set a day or the ringtone, it cancels the change. Otherwise, it
+  - **Wheel** after the ringtone: the [wake-up light](#the-wake-up-light). Press the
+    **long button** and turn the **wheel** to set its minutes, then the same for its
+    brightness. **Long button**: done.
+  - **Yellow**: while you set one of them, it cancels the change. Otherwise, it
     goes back to the clock.
-- Half an hour before the wake-up time, the reading lamp and the front light rise like
-  the sun.
+- Before the wake-up time, the [wake-up light](#the-wake-up-light) comes up.
 - Then the alarm rings, softly at first and louder over one minute. It comes on screen,
   whatever app was there.
   - If it cannot play the ringtone, it plays the chime.
@@ -25,6 +27,17 @@ choose another order, so it is on screen when the device starts.
   - If nobody stops it, it stops after 15 minutes.
 - If a wake-up time passes while the device is off, or if you set it after it has
   passed, the alarm waits for the next day.
+
+## The wake-up light
+
+- The reading lamp and the front light come up before the alarm, slowly at first, like
+  the sun. They are at their brightest when the alarm rings, and stay on until you stop
+  it.
+- **Minutes**: how long before the alarm they start, from 5 to 60, in steps of 5. It is
+  30 until you change it. 0 is off: the alarm rings without the light.
+- **Brightness**: how bright they are at the alarm, from 10 to 100 %, in steps of 10. It
+  is 100 % until you change it. While you set it, the lights show it.
+- It is the same for every day. A day without an alarm has no light.
 
 ## The weather
 
@@ -91,5 +104,5 @@ volume = 70
 
 - `cute-display/apps/alarm/morning-update.conf`: the
   [morning update](#the-morning-update). You write it.
-- `cute-display/apps/alarm/alarm.conf`: the wake-up times and the ringtone. The device
-  writes it. Without a card, they are kept only until the power goes off.
+- `cute-display/apps/alarm/alarm.conf`: the wake-up times, the ringtone and the
+  wake-up light. The device writes it. Without a card, they are kept only until the power goes off.

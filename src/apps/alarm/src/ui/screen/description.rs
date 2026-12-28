@@ -35,7 +35,7 @@ fn describe_settings(page: &SettingsPage) -> Description {
     let mut description = Description::default();
     description.say("page", "settings");
     description.say("title", &page.title);
-    for row in page.days.iter().chain([&page.ringtone]) {
+    for row in page.rows() {
         description.say_marked("row", &format!("{} {}", row.name, row.value), row.mark);
     }
     description.say("hint", page.hint);
@@ -90,10 +90,11 @@ mod tests {
             title: "Alarm settings (alarm on)".into(),
             days: days.map(|day| if day == "Saturday" { row(day, "[07]:00", Mark::Chosen) } else { row(day, "off", Mark::Plain) }),
             ringtone: row("Ringtone", "Zen", Mark::Plain),
+            wake_up_light: row("Wake-up light", "30 min, 100%", Mark::Plain),
             hint: "wheel: hour, past 23 is off   long: minutes   yellow: cancel",
         };
         let lines = AlarmUiState::Settings(Box::new(page)).describe().text();
         assert_eq!(lines[..3], ["page settings", "title Alarm settings (alarm on)", "row Monday off"]);
-        assert_eq!(lines[7..], ["row Saturday [07]:00 *", "row Sunday off", "row Ringtone Zen", "hint wheel: hour, past 23 is off long: minutes yellow: cancel"]);
+        assert_eq!(lines[7..], ["row Saturday [07]:00 *", "row Sunday off", "row Ringtone Zen", "row Wake-up light 30 min, 100%", "hint wheel: hour, past 23 is off long: minutes yellow: cancel"]);
     }
 }

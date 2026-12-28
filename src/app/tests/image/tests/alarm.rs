@@ -23,6 +23,20 @@ fn half_an_hour_before_the_alarm_the_lights_come_up_like_a_sunrise() {
 }
 
 #[test]
+fn the_wake_up_light_rises_over_the_minutes_and_to_the_brightness_on_the_card() {
+    let setup = Setup::default()
+        .with_file(GENERAL_CONF, "time_zone = UTC0\napps = weather, alarm\n")
+        .with_file(ALARM_CONF, "enabled = yes\nsaturday = 07:00\nlight_minutes = 10\nlight_brightness = 40%\n");
+    let image = Image::start(setup);
+    image.advance(49 * MINUTE);
+    assert_eq!(image.reading_lamp.brightness(), Brightness::OFF, "still night at 06:49");
+    image.advance(6 * MINUTE);
+    assert_eq!(image.reading_lamp.brightness(), Brightness::percent(10), "half way at 06:55");
+    image.advance(5 * MINUTE);
+    assert_eq!(image.reading_lamp.brightness(), Brightness::percent(40), "ringing at 07:00");
+}
+
+#[test]
 fn at_its_time_the_alarm_comes_to_the_front_and_rings_and_the_long_button_snoozes_it_nine_minutes() {
     let image = waking_at_seven();
     assert_eq!(image.screen_line("front").as_deref(), Some("front weather"));

@@ -32,9 +32,8 @@ fn draw_clock<D: DrawTarget<Color = BinaryColor>>(page: &ClockPage, target: &mut
 }
 
 fn draw_settings<D: DrawTarget<Color = BinaryColor>>(page: &SettingsPage, target: &mut D, area: Rectangle) {
-    let rows = || page.days.iter().chain([&page.ringtone]);
-    if let Some((row, chosen)) = rows().enumerate().find(|(_, row)| row.mark == Mark::Chosen) {
-        OneChoice { name: chosen.name, value: &chosen.value, row, rows: rows().count() }.draw(target, area);
+    if let Some((row, chosen)) = page.rows().enumerate().find(|(_, row)| row.mark == Mark::Chosen) {
+        OneChoice { name: chosen.name, value: &chosen.value, row, rows: page.rows().count() }.draw(target, area);
     }
 }
 
@@ -102,6 +101,7 @@ mod tests {
             title: "Alarm settings (alarm off)".into(),
             days: core::array::from_fn(|n| row(names[n], n)),
             ringtone: row("Ringtone", names.len()),
+            wake_up_light: row("Wake-up light", names.len() + 1),
             hint: "wheel: ringtone, playing softly   long: done   yellow: cancel",
         }))
     }
@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn nothing_is_drawn_outside_the_area() {
-        let states = [clock_state_without_forecast(), clock_state_with_forecast(), settings_state("[07]:30"), settings_state("[Singing Bowl]")];
+        let states = [clock_state_without_forecast(), clock_state_with_forecast(), settings_state("[07]:30"), settings_state("[Singing Bowl]"), settings_state("60 min, [100%]")];
         for state in states {
             let frame = render(&state);
             for x in 0..i32::from(WIDTH) {

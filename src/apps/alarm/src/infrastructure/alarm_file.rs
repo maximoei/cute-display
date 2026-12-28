@@ -4,6 +4,7 @@ use domain::files::Files;
 use domain::time::TimeOfDay;
 
 use crate::domain::alarm_clock::{AlarmSchedule, AlarmSettings, AlarmSettingsStore, Ringtone};
+use crate::domain::wake_up_light::WakeUpLight;
 
 pub const ALARM_FILE: &str = "alarm.conf";
 
@@ -11,6 +12,8 @@ const ENABLED: &str = "enabled";
 const OFF: &str = "off";
 const RINGTONE: &str = "ringtone";
 const CHIME: &str = "chime";
+const LIGHT_MINUTES: &str = "light_minutes";
+const LIGHT_BRIGHTNESS: &str = "light_brightness";
 
 pub struct AlarmFile {
     files: Box<dyn Files>,
@@ -70,6 +73,9 @@ fn encode(settings: &AlarmSettings) -> String {
             Ringtone::Recorded(name) => name,
         },
     ));
+    let light = settings.wake_up_light;
+    let (minutes, brightness) = (light.minutes().to_string(), format!("{}%", light.brightness_percent()));
+    pairs.extend([(LIGHT_MINUTES, minutes.as_str()), (LIGHT_BRIGHTNESS, brightness.as_str())]);
     ConfText::render(&pairs)
 }
 
@@ -83,7 +89,14 @@ fn decode(conf: &ConfText) -> AlarmSettings {
         None | Some(CHIME) => Ringtone::Chime,
         Some(name) => Ringtone::Recorded(name.into()),
     };
-    AlarmSettings { schedule, ringtone }
+    AlarmSettings { schedule, ringtone, wake_up_light: wake_up_light(conf) }
+}
+
+fn wake_up_light(conf: &ConfText) -> WakeUpLight {
+    let light = WakeUpLight::default();
+    let light = conf.get(LIGHT_MINUTES).and_then(|text| light.with_minutes(text.parse().ok()?)).unwrap_or(light);
+    let brightness = conf.get(LIGHT_BRIGHTNESS).and_then(|text| text.trim_end_matches('%').trim_end().parse().ok());
+    brightness.and_then(|percent| light.with_brightness_percent(percent)).unwrap_or(light)
 }
 
 fn time_of_day(text: &str) -> Option<TimeOfDay> {
@@ -104,7 +117,8 @@ mod tests {
             schedule.set_time_on(day, TimeOfDay::new(7, 0));
         }
         schedule.set_time_on(Weekday::Saturday, TimeOfDay::new(9, 5));
-        AlarmSettings { schedule, ringtone: Ringtone::Recorded("Lost Ark.mp3".into()) }
+        let wake_up_light = WakeUpLight::default().with_minutes(20).unwrap().with_brightness_percent(60).unwrap();
+        AlarmSettings { schedule, ringtone: Ringtone::Recorded("Lost Ark.mp3".into()), wake_up_light }
     }
 
     #[test]
@@ -121,9 +135,9 @@ mod tests {
         assert_eq!(
             encode(&weekdays_at_seven()),
             "enabled = yes\nmonday = 07:00\ntuesday = 07:00\nwednesday = 07:00\nthursday = 07:00\nfriday = 07:00\n\
-             saturday = 09:05\nsunday = off\nringtone = Lost Ark.mp3\n"
+             saturday = 09:05\nsunday = off\nringtone = Lost Ark.mp3\nlight_minutes = 20\nlight_brightness = 60%\n"
         );
-        assert!(encode(&AlarmSettings::default()).ends_with("ringtone = chime\n"));
+        assert!(encode(&AlarmSettings::default()).ends_with("ringtone = chime\nlight_minutes = 30\nlight_brightness = 100%\n"));
     }
 
     #[test]
@@ -136,6 +150,19 @@ mod tests {
         assert_eq!(settings.schedule.time_on(Weekday::Tuesday), TimeOfDay::new(6, 30));
         assert_eq!(settings.schedule.time_on(Weekday::Wednesday), None);
         assert_eq!(settings.ringtone, Ringtone::Chime, "no ringtone line is the chime");
+        assert_eq!(settings.wake_up_light, WakeUpLight::default(), "nor any line of the light");
+    }
+
+    #[test]
+    fn a_damaged_line_of_the_light_loses_only_itself() {
+        let files = FakeFiles::default();
+        for (text, light) in [
+            ("light_minutes = 90\nlight_brightness = 40%\n", WakeUpLight::default().with_brightness_percent(40)),
+            ("light_minutes = 0\nlight_brightness = bright\n", WakeUpLight::default().with_minutes(0)),
+        ] {
+            files.write(ALARM_FILE, text).unwrap();
+            assert_eq!(AlarmFile::new(Box::new(files.clone())).load().map(|settings| settings.wake_up_light), light);
+        }
     }
 
     #[test]

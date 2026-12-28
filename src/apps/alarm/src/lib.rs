@@ -14,8 +14,9 @@ use forecast::Weather;
 use ::ui::{Installable, InstalledApp};
 
 pub use crate::domain::alarm_clock::{
-    AlarmClock, AlarmSchedule, AlarmSettings, AlarmSettingsStore, AlarmState, Ringer, Ringtone, Volume, RING_FOR, SNOOZE, SUNRISE,
+    AlarmClock, AlarmSchedule, AlarmSettings, AlarmSettingsStore, AlarmState, Ringer, Ringtone, Volume, RING_FOR, SNOOZE,
 };
+pub use crate::domain::wake_up_light::WakeUpLight;
 pub use crate::ui::screen::AlarmScreen;
 
 use crate::domain::morning_update::MorningUpdate;
@@ -77,6 +78,6 @@ impl AppService for AlarmWithForecast {
     }
 
     fn light(&self) -> Level {
-        self.alarm.sunrise()
+        self.alarm.light()
     }
 }

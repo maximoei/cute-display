@@ -10,11 +10,11 @@ use ui::DrawWithin;
 use super::minimal_drawing;
 use super::ui_state::{AlarmUiState, ClockPage, SettingsPage};
 
-const ROW_PITCH: i32 = 22;
+const ROW_PITCH: i32 = 20;
 const DOT_DIAMETER: u32 = 8;
 const DOT_GAP: i32 = 10;
-/// "Wednesday" and a space.
-const DAY_NAME_CHARS: i32 = 10;
+/// "Wake-up light" and a space.
+const NAME_CHARS: i32 = 14;
 const GAP: i32 = 12;
 
 impl DrawWithin for AlarmUiState {
@@ -52,10 +52,10 @@ fn draw_settings<D: DrawTarget<Color = BinaryColor>>(page: &SettingsPage, target
     text::write(target, &page.title, area.top_left, area.size.width, &TITLE);
     let advance = (BODY.character_size.width + BODY.character_spacing) as i32;
     let name_left = area.top_left.x + DOT_DIAMETER as i32 + DOT_GAP;
-    let value_left = name_left + DAY_NAME_CHARS * advance;
+    let value_left = name_left + NAME_CHARS * advance;
     let value_width = (area.top_left.x + area.size.width as i32 - value_left).max(0) as u32;
     let first_top = area.top_left.y + TITLE.character_size.height as i32 + GAP;
-    for (n, row) in (0..).zip(page.days.iter().chain([&page.ringtone])) {
+    for (n, row) in (0..).zip(page.rows()) {
         let top = first_top + n * ROW_PITCH;
         if row.mark == Mark::Chosen {
             let dot_top = top + (BODY.character_size.height as i32 - DOT_DIAMETER as i32) / 2;
@@ -63,7 +63,7 @@ fn draw_settings<D: DrawTarget<Color = BinaryColor>>(page: &SettingsPage, target
                 .into_styled(PrimitiveStyle::with_fill(BinaryColor::On))
                 .draw(target);
         }
-        text::write(target, row.name, Point::new(name_left, top), (DAY_NAME_CHARS * advance) as u32, &BODY);
+        text::write(target, row.name, Point::new(name_left, top), (NAME_CHARS * advance) as u32, &BODY);
         text::write(target, &row.value, Point::new(value_left, top), value_width, &BODY);
     }
     write_hint(target, page.hint, area);
@@ -150,6 +150,7 @@ mod tests {
             title: "Alarm settings (alarm off)".into(),
             days: core::array::from_fn(|n| row(names[n], n)),
             ringtone: row("Ringtone", names.len()),
+            wake_up_light: row("Wake-up light", names.len() + 1),
             hint: "wheel: ringtone, playing softly   long: done   yellow: cancel",
         }))
     }
@@ -166,7 +167,7 @@ mod tests {
 
     #[test]
     fn nothing_is_drawn_outside_the_area() {
-        let states = [clock_state_without_forecast(), clock_state_with_forecast(), settings_state("[07]:30"), settings_state("[Singing Bowl]")];
+        let states = [clock_state_without_forecast(), clock_state_with_forecast(), settings_state("[07]:30"), settings_state("[Singing Bowl]"), settings_state("60 min, [100%]")];
         for state in states {
             let frame = render(&state);
             for x in 0..i32::from(WIDTH) {
@@ -189,7 +190,7 @@ mod tests {
     fn the_chosen_row_has_a_dot_beside_it() {
         let frame = render(&settings_state("07:30"));
         let first_top = AREA.top_left.y + TITLE.character_size.height as i32 + GAP;
-        for n in 0..8 {
+        for n in 0..9 {
             let beside = Rectangle::new(Point::new(AREA.top_left.x, first_top + n * ROW_PITCH), Size::new(DOT_DIAMETER, BODY.character_size.height));
             assert_eq!(ink_in(&frame, beside), n == CHOSEN_DAY as i32, "row {n}");
         }

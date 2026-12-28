@@ -25,7 +25,14 @@ pub struct SettingsPage {
     pub title: String,
     pub days: [SettingRow; 7],
     pub ringtone: SettingRow,
+    pub wake_up_light: SettingRow,
     pub hint: &'static str,
+}
+
+impl SettingsPage {
+    pub fn rows(&self) -> impl Iterator<Item = &SettingRow> {
+        self.days.iter().chain([&self.ringtone, &self.wake_up_light])
+    }
 }
 
 /// While a value is being set, the part that the wheel changes is in brackets: `[07]:30`,

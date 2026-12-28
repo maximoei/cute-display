@@ -19,10 +19,12 @@ pub use ui_state::{AlarmUiState, ClockPage, SettingRow, SettingsPage};
 
 use crate::domain::alarm_clock::{AlarmClock, AlarmState, Ringtone, SNOOZE};
 use crate::domain::morning_update::MorningUpdate;
+use crate::domain::wake_up_light::WakeUpLight;
 
 const FIRST_TIME: Option<TimeOfDay> = TimeOfDay::new(7, 0);
 const RINGTONE_ROW: usize = Weekday::ALL.len();
-const ROWS: usize = RINGTONE_ROW + 1;
+const WAKE_UP_LIGHT_ROW: usize = RINGTONE_ROW + 1;
+const ROWS: usize = WAKE_UP_LIGHT_ROW + 1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Mode {
@@ -37,6 +39,8 @@ enum SettingsStep {
     Hour { day: Weekday, time_to_put_back: Option<TimeOfDay> },
     Minute { day: Weekday, time_to_put_back: Option<TimeOfDay> },
     Ringtone { to_put_back: Ringtone },
+    LightMinutes { to_put_back: WakeUpLight },
+    LightBrightness { to_put_back: WakeUpLight },
 }
 
 pub struct AlarmScreen {
@@ -122,6 +126,7 @@ impl AlarmScreen {
             SettingsStep::Choosing { row } => *row,
             SettingsStep::Hour { day, .. } | SettingsStep::Minute { day, .. } => day.days_since_monday(),
             SettingsStep::Ringtone { .. } => RINGTONE_ROW,
+            SettingsStep::LightMinutes { .. } | SettingsStep::LightBrightness { .. } => WAKE_UP_LIGHT_ROW,
         };
         let mark = |row: usize| if row == chosen_row { Mark::Chosen } else { Mark::Plain };
         let days = Weekday::ALL.map(|day| {
@@ -137,16 +142,28 @@ impl AlarmScreen {
             SettingsStep::Ringtone { .. } => format!("[{}]", ringtone_name(&ringtone)),
             _ => ringtone_name(&ringtone).into(),
         };
+        let light_field = match step {
+            SettingsStep::LightMinutes { .. } => Some(LightField::Minutes),
+            SettingsStep::LightBrightness { .. } => Some(LightField::Brightness),
+            _ => None,
+        };
         let hint = match step {
-            SettingsStep::Choosing { .. } => "wheel: day or ringtone   long: set   yellow: back",
+            SettingsStep::Choosing { .. } => "wheel: day, ringtone or light   long: set   yellow: back",
             SettingsStep::Hour { .. } => "wheel: hour, past 23 is off   long: minutes   yellow: cancel",
             SettingsStep::Minute { .. } => "wheel: minutes   long: done   yellow: cancel",
             SettingsStep::Ringtone { .. } => "wheel: ringtone, playing softly   long: done   yellow: cancel",
+            SettingsStep::LightMinutes { .. } => "wheel: minutes, 0 is off   long: brightness   yellow: cancel",
+            SettingsStep::LightBrightness { .. } => "wheel: brightness at the alarm   long: done   yellow: cancel",
         };
         SettingsPage {
             title: format!("Alarm settings (alarm {enabled})"),
             days,
             ringtone: SettingRow { name: "Ringtone", value: ringtone, mark: mark(RINGTONE_ROW) },
+            wake_up_light: SettingRow {
+                name: "Wake-up light",
+                value: wake_up_light(self.alarm.wake_up_light(), light_field),
+                mark: mark(WAKE_UP_LIGHT_ROW),
+            },
             hint,
         }
     }
@@ -187,6 +204,9 @@ impl AlarmScreen {
                 self.mode = Self::choosing((row as i64 + i64::from(detents)).rem_euclid(ROWS as i64) as usize);
             }
             (SettingsStep::Choosing { row: RINGTONE_ROW }, Input::Press(Button::Long)) => self.choose_ringtone(),
+            (SettingsStep::Choosing { row: WAKE_UP_LIGHT_ROW }, Input::Press(Button::Long)) => {
+                self.mode = Mode::Settings(SettingsStep::LightMinutes { to_put_back: self.alarm.wake_up_light() });
+            }
             (SettingsStep::Choosing { row }, Input::Press(Button::Long)) => {
                 let day = Weekday::ALL.get(row).copied().unwrap_or(Weekday::Monday);
                 let time_to_put_back = self.time_on(day);
@@ -215,6 +235,24 @@ impl AlarmScreen {
             (SettingsStep::Ringtone { to_put_back }, Input::Press(Button::Yellow)) => {
                 self.alarm.set_ringtone(to_put_back);
                 self.close_ringtone();
+            }
+            (SettingsStep::LightMinutes { .. }, Input::Turn(detents)) => {
+                self.alarm.set_wake_up_light(self.alarm.wake_up_light().longer_by(detents));
+            }
+            (SettingsStep::LightMinutes { to_put_back }, Input::Press(Button::Long)) if !self.alarm.wake_up_light().is_off() => {
+                self.alarm.show_light();
+                self.mode = Mode::Settings(SettingsStep::LightBrightness { to_put_back });
+            }
+            (SettingsStep::LightBrightness { .. }, Input::Turn(detents)) => {
+                self.alarm.set_wake_up_light(self.alarm.wake_up_light().brighter_by(detents));
+            }
+            (SettingsStep::LightMinutes { .. } | SettingsStep::LightBrightness { .. }, Input::Press(Button::Long)) => self.close_light(),
+            (
+                SettingsStep::LightMinutes { to_put_back } | SettingsStep::LightBrightness { to_put_back },
+                Input::Press(Button::Yellow),
+            ) => {
+                self.alarm.set_wake_up_light(to_put_back);
+                self.close_light();
             }
         }
     }
@@ -258,6 +296,11 @@ impl AlarmScreen {
         self.mode = Self::choosing(RINGTONE_ROW);
     }
 
+    fn close_light(&mut self) {
+        self.alarm.stop_showing_light();
+        self.mode = Self::choosing(WAKE_UP_LIGHT_ROW);
+    }
+
     fn turn_minute(&self, day: Weekday, detents: i32) {
         if let Some(time) = self.time_on(day) {
             let minute = (i32::from(time.minute()) + detents).rem_euclid(60);
@@ -282,9 +325,8 @@ impl Screen for AlarmScreen {
     }
 
     fn left(&mut self) {
-        if let Mode::Settings(SettingsStep::Ringtone { .. }) = self.mode {
-            self.alarm.end_preview();
-        }
+        self.alarm.end_preview();
+        self.alarm.stop_showing_light();
     }
 
     fn version(&self) -> u64 {
@@ -324,6 +366,23 @@ fn wake_up_time(time: Option<TimeOfDay>, field: Option<Field>) -> String {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LightField {
+    Minutes,
+    Brightness,
+}
+
+fn wake_up_light(light: WakeUpLight, field: Option<LightField>) -> String {
+    let (minutes, brightness) = (light.minutes(), light.brightness_percent());
+    match field {
+        Some(LightField::Minutes) if light.is_off() => "[off]".into(),
+        _ if light.is_off() => "off".into(),
+        Some(LightField::Minutes) => format!("[{minutes} min], {brightness}%"),
+        Some(LightField::Brightness) => format!("{minutes} min, [{brightness}%]"),
+        None => format!("{minutes} min, {brightness}%"),
+    }
+}
+
 fn ringtone_name(ringtone: &Ringtone) -> &str {
     match ringtone {
         Ringtone::Chime => "Chime",
@@ -358,6 +417,7 @@ mod tests {
     use domain::calendar::Date;
     use domain::clock::TimeKeeper;
     use domain::fetch::Unavailable;
+    use domain::lighting::Level;
     use domain::place::{CompassPoint, Place};
     use domain::time::{LocalTime, UtcTime};
     use domain_testing::place::{paris, StubPlace};
@@ -516,7 +576,7 @@ mod tests {
 
         fn setting_rows(&self) -> impl Iterator<Item = SettingRow> {
             let page = self.settings_page();
-            page.days.into_iter().chain([page.ringtone])
+            page.rows().cloned().collect::<Vec<_>>().into_iter()
         }
 
         fn first_hour_shown(&self) -> Option<u8> {
@@ -640,6 +700,65 @@ mod tests {
         bench.input(Input::Turn(1));
         Screen::left(&mut bench.screen);
         assert_eq!((bench.alarm.ringtone(), bench.ringer.playing()), (zen(), None));
+    }
+
+    #[test]
+    fn the_wake_up_light_is_set_minutes_then_brightness_which_it_shows() {
+        let mut bench = Bench::new();
+        bench.press(Button::Long);
+        bench.input(Input::Turn(3));
+        assert_eq!((bench.chosen_row(), bench.value_of("Wake-up light")), ("Wake-up light", "30 min, 100%".into()));
+        bench.press(Button::Long);
+        bench.input(Input::Turn(-2));
+        assert_eq!(bench.value_of("Wake-up light"), "[20 min], 100%");
+        assert_eq!(bench.alarm.light(), Level::OFF);
+        bench.press(Button::Long);
+        bench.input(Input::Turn(-3));
+        assert_eq!(bench.value_of("Wake-up light"), "20 min, [70%]");
+        assert_eq!(bench.alarm.light(), Level::percent(70));
+        bench.press(Button::Long);
+        assert_eq!(bench.value_of("Wake-up light"), "20 min, 70%");
+        assert_eq!(bench.alarm.light(), Level::OFF);
+        assert_eq!(bench.chosen_row(), "Wake-up light");
+    }
+
+    #[test]
+    fn a_wake_up_light_turned_off_has_no_brightness_to_set() {
+        let mut bench = Bench::new();
+        bench.press(Button::Long);
+        bench.input(Input::Turn(3));
+        bench.press(Button::Long);
+        bench.input(Input::Turn(-20));
+        assert_eq!(bench.value_of("Wake-up light"), "[off]");
+        bench.press(Button::Long);
+        assert_eq!(bench.value_of("Wake-up light"), "off");
+        assert!(bench.alarm.wake_up_light().is_off());
+    }
+
+    #[test]
+    fn going_back_while_setting_the_wake_up_light_puts_it_back() {
+        let mut bench = Bench::new();
+        bench.press(Button::Long);
+        bench.input(Input::Turn(3));
+        bench.press(Button::Long);
+        bench.input(Input::Turn(2));
+        bench.press(Button::Long);
+        bench.input(Input::Turn(-2));
+        bench.press(Button::Yellow);
+        assert_eq!((bench.alarm.wake_up_light(), bench.alarm.light()), (WakeUpLight::default(), Level::OFF));
+        assert_eq!(bench.chosen_row(), "Wake-up light");
+    }
+
+    #[test]
+    fn leaving_the_app_while_setting_the_brightness_puts_the_light_out() {
+        let mut bench = Bench::new();
+        bench.press(Button::Long);
+        bench.input(Input::Turn(3));
+        bench.press(Button::Long);
+        bench.press(Button::Long);
+        assert_eq!(bench.alarm.light(), Level::percent(100));
+        Screen::left(&mut bench.screen);
+        assert_eq!(bench.alarm.light(), Level::OFF);
     }
 
     #[test]
