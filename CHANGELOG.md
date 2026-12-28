@@ -21,6 +21,9 @@ What changes from one release to the next, for people who own the clock.
 - [System](docs/apps/system/README.md#updates): the clock can update itself over Wi-Fi,
   when you ask for it in the system app. It goes back to the version before if the new one
   crashes at its start.
+- [Alarm clock](docs/apps/alarm/README.md#home-assistant): the alarm of each day can be set
+  and switched on or off in Home Assistant, as well as on the clock. It is off until you
+  set it up.
 
 ## 2026.10.1
 

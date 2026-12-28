@@ -85,6 +85,26 @@ volume = 70
   the day of the alarm, such as `2027-01-04`.
 - `volume`: from 0 to 100. It is 70 if you leave it out.
 
+## Home Assistant
+
+The alarms can also be set in Home Assistant, with the
+[Cute Display integration](https://github.com/maximoei/habity-cute-display-ha). Without
+`home-assistant.conf`, the device tells nothing.
+
+- The device says its alarms every 30 seconds, and takes over what was changed in Home
+  Assistant since. After a failure, it waits 2 minutes. This keeps the Wi-Fi on.
+- The device keeps the alarms, so they ring whether or not Home Assistant answers.
+- Only the days changed in Home Assistant change on the device. If a day is changed in both
+  places within the same 30 seconds, Home Assistant wins.
+- An alarm that rings stops when Home Assistant switches the alarms off.
+
+`cute-display/apps/alarm/home-assistant.conf` sets it up. The integration gives you its only
+line. You write it, then restart the device:
+
+```
+url = https://example.org/api/webhook/…
+```
+
 ## The time
 
 - It is set from the Internet once a day, over the Wi-Fi in `cute-display/wifi.conf`
@@ -104,5 +124,7 @@ volume = 70
 
 - `cute-display/apps/alarm/morning-update.conf`: the
   [morning update](#the-morning-update). You write it.
+- `cute-display/apps/alarm/home-assistant.conf`: where [Home Assistant](#home-assistant)
+  is. You write it.
 - `cute-display/apps/alarm/alarm.conf`: the wake-up times, the ringtone and the
   wake-up light. The device writes it. Without a card, they are kept only until the power goes off.

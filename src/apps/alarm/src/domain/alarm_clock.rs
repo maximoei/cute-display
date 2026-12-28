@@ -13,6 +13,7 @@ use domain::lighting::Level;
 use domain::time::{LocalTime, TimeOfDay};
 pub use domain::sound::Volume;
 
+use crate::domain::home_link::AlarmChange;
 use crate::domain::wake_up_light::WakeUpLight;
 use crate::ID;
 
@@ -209,6 +210,19 @@ impl AlarmClock {
 
     pub fn set_time_on(&self, day: Weekday, time: Option<TimeOfDay>) {
         self.change_settings(|settings| settings.schedule.set_time_on(day, time));
+    }
+
+    /// Saved at once, and once.
+    pub fn take_over(&self, change: &AlarmChange) {
+        self.change_settings(|settings| {
+            for (day, time) in &change.times {
+                settings.schedule.set_time_on(*day, *time);
+            }
+            settings.schedule.enabled = change.enabled.unwrap_or(settings.schedule.enabled);
+        });
+        if change.enabled == Some(false) {
+            self.stop();
+        }
     }
 
     pub fn stop(&self) {

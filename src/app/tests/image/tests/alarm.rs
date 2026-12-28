@@ -1,6 +1,6 @@
 use hal::light::{Brightness, DimmableLight};
 
-use crate::bench::{eventually, let_the_speaker_settle, Image, Setup, ALARM_CONF, GENERAL_CONF, MINUTE, MORNING_UPDATE_CONF};
+use crate::bench::{eventually, let_the_speaker_settle, Image, Setup, ALARM_CONF, GENERAL_CONF, HOME_ASSISTANT_CONF, MINUTE, MORNING_UPDATE_CONF};
 
 /// Weather in the foreground, an alarm at seven on Saturday morning, the RTC at six.
 fn waking_at_seven() -> Image {
@@ -134,4 +134,21 @@ fn a_spoken_update_is_asked_for_before_the_alarm_and_plays_once_when_the_alarm_i
     let rung = image.speaker.sounds_started();
     image.hold_yellow_and_long_buttons();
     assert!(eventually(|| image.speaker.sounds_started() > rung), "the update follows the alarm");
+}
+
+#[test]
+fn an_alarm_changed_in_home_assistant_is_taken_over_saved_and_confirmed() {
+    const HOME: &str = "https://home/hook";
+    let setup = Setup::default()
+        .with_file(GENERAL_CONF, "time_zone = UTC0\napps = alarm\n")
+        .with_file(ALARM_CONF, "enabled = yes\nsaturday = 07:00\nsunday = 09:00\n")
+        .with_file(HOME_ASSISTANT_CONF, "url = https://home/hook\n")
+        .with_wifi();
+    let image = Image::start(Setup { http: setup.http.clone().answering(HOME, "change = a1\nsaturday = 08:30\n"), ..setup });
+
+    image.advance(MINUTE);
+    assert!(eventually(|| image.http.asked().iter().any(|url| url.contains("saturday=08:30") && url.ends_with("&applied=a1"))), "{:?}", image.http.asked());
+    assert_eq!(image.screen_line("alarm").as_deref(), Some("alarm Alarm today at 08:30"));
+    let conf = image.file(ALARM_CONF).unwrap_or_default();
+    assert!(conf.contains("saturday = 08:30") && conf.contains("sunday = 09:00"), "{conf}");
 }

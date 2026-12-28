@@ -1,15 +1,13 @@
 use conf_text::ConfText;
 use domain::calendar::Weekday;
 use domain::files::Files;
-use domain::time::TimeOfDay;
 
 use crate::domain::alarm_clock::{AlarmSchedule, AlarmSettings, AlarmSettingsStore, Ringtone};
 use crate::domain::wake_up_light::WakeUpLight;
+use crate::infrastructure::alarm_text::{day_key, day_time, parse_time, ENABLED};
 
 pub const ALARM_FILE: &str = "alarm.conf";
 
-const ENABLED: &str = "enabled";
-const OFF: &str = "off";
 const RINGTONE: &str = "ringtone";
 const CHIME: &str = "chime";
 const LIGHT_MINUTES: &str = "light_minutes";
@@ -43,26 +41,11 @@ impl AlarmSettingsStore for AlarmFile {
     }
 }
 
-fn key(day: Weekday) -> &'static str {
-    match day {
-        Weekday::Monday => "monday",
-        Weekday::Tuesday => "tuesday",
-        Weekday::Wednesday => "wednesday",
-        Weekday::Thursday => "thursday",
-        Weekday::Friday => "friday",
-        Weekday::Saturday => "saturday",
-        Weekday::Sunday => "sunday",
-    }
-}
-
 fn encode(settings: &AlarmSettings) -> String {
     let schedule = &settings.schedule;
     let times: Vec<(&str, String)> = Weekday::ALL
         .iter()
-        .map(|&day| {
-            let time = schedule.time_on(day).map_or_else(|| OFF.into(), |t| format!("{:02}:{:02}", t.hour(), t.minute()));
-            (key(day), time)
-        })
+        .map(|&day| (day_key(day), day_time(schedule, day)))
         .collect();
     let mut pairs = vec![(ENABLED, if schedule.enabled { "yes" } else { "no" })];
     pairs.extend(times.iter().map(|(day, time)| (*day, time.as_str())));
@@ -83,7 +66,7 @@ fn decode(conf: &ConfText) -> AlarmSettings {
     let mut schedule = AlarmSchedule::default();
     schedule.enabled = conf.get(ENABLED) == Some("yes");
     for day in Weekday::ALL {
-        schedule.set_time_on(day, conf.get(key(day)).and_then(time_of_day));
+        schedule.set_time_on(day, conf.get(day_key(day)).and_then(parse_time));
     }
     let ringtone = match conf.get(RINGTONE) {
         None | Some(CHIME) => Ringtone::Chime,
@@ -99,13 +82,9 @@ fn wake_up_light(conf: &ConfText) -> WakeUpLight {
     brightness.and_then(|percent| light.with_brightness_percent(percent)).unwrap_or(light)
 }
 
-fn time_of_day(text: &str) -> Option<TimeOfDay> {
-    let (hour, minute) = text.split_once(':')?;
-    TimeOfDay::new(hour.trim().parse().ok()?, minute.trim().parse().ok()?)
-}
-
 #[cfg(test)]
 mod tests {
+    use domain::time::TimeOfDay;
     use domain_testing::files::FakeFiles;
 
     use super::*;

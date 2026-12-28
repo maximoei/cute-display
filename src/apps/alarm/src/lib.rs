@@ -19,8 +19,10 @@ pub use crate::domain::alarm_clock::{
 pub use crate::domain::wake_up_light::WakeUpLight;
 pub use crate::ui::screen::AlarmScreen;
 
+use crate::domain::home_link::HomeLink;
 use crate::domain::morning_update::MorningUpdate;
 use crate::infrastructure::alarm_file::AlarmFile;
+use crate::infrastructure::home_webhook::HomeWebhook;
 use crate::infrastructure::prepared_update::{PreparedUpdate, UpdateConf};
 use crate::infrastructure::sound_ringer::SoundRinger;
 use crate::infrastructure::update_player::SoundUpdatePlayer;
@@ -37,8 +39,9 @@ fn install<D: DrawTarget<Color = BinaryColor>>(services: &dyn Services) -> Insta
     let alarm = AlarmClock::new(Box::new(store), Box::new(ringer), services.foreground());
     let weather = Weather::from_open_meteo(services);
     let update = morning_update(services);
+    let home = HomeWebhook::from_conf(services.files().as_ref(), services.internet()).map(|home| HomeLink::new(alarm.clone(), Box::new(home)));
     let screen = AlarmScreen::new(alarm.clone(), services.clock(), weather.clone()).with_morning_update(update.clone());
-    InstalledApp { service: Arc::new(AlarmWithForecast { alarm, weather, update }), screen: Box::new(screen) }
+    InstalledApp { service: Arc::new(AlarmWithForecast { alarm, weather, update, home }), screen: Box::new(screen) }
 }
 
 /// `None` unless the card says where the update comes from.
@@ -53,6 +56,7 @@ struct AlarmWithForecast {
     alarm: AlarmClock,
     weather: Weather,
     update: Option<MorningUpdate>,
+    home: Option<Arc<HomeLink>>,
 }
 
 impl AppService for AlarmWithForecast {
@@ -60,6 +64,9 @@ impl AppService for AlarmWithForecast {
         if let Some(local) = local {
             self.alarm.tick(local);
             let woken = self.alarm.take_woken();
+            if let Some(home) = &self.home {
+                home.has_time();
+            }
             if let Some(update) = &self.update {
                 update.tick(now, local, self.alarm.next_alarm(), woken);
             }
@@ -67,12 +74,17 @@ impl AppService for AlarmWithForecast {
     }
 
     fn fetch_due(&self, now: Instant) -> bool {
-        self.weather.fetch_due(now) || self.update.as_ref().is_some_and(|update| update.fetch_due(now))
+        self.weather.fetch_due(now)
+            || self.home.as_ref().is_some_and(|home| home.fetch_due(now))
+            || self.update.as_ref().is_some_and(|update| update.fetch_due(now))
     }
 
     fn fetch(&self, now: Instant) {
         if let Some(update) = &self.update {
             update.fetch(now);
+        }
+        if let Some(home) = &self.home {
+            home.fetch(now);
         }
         self.weather.fetch(now);
     }

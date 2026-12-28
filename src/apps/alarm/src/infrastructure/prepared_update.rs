@@ -8,6 +8,7 @@ use domain::sound::Volume;
 use domain::time::LocalTime;
 
 use crate::domain::morning_update::UpdateSource;
+use crate::infrastructure::alarm_text::{iso, iso_date};
 
 pub const UPDATE_CONF: &str = "morning-update.conf";
 pub const UPDATE_SOUND: &str = "morning-update.mp3";
@@ -86,14 +87,6 @@ impl UpdateSource for PreparedUpdate {
         })?;
         self.files.write_bytes(UPDATE_SOUND, &sound)
     }
-}
-
-fn iso_date(time: LocalTime) -> String {
-    format!("{:04}-{:02}-{:02}", time.date.year(), time.date.month(), time.date.day())
-}
-
-fn iso(time: LocalTime) -> String {
-    format!("{}T{:02}:{:02}:{:02}", iso_date(time), time.time_of_day.hour(), time.time_of_day.minute(), time.second)
 }
 
 #[cfg(test)]
