@@ -5,6 +5,7 @@ pub mod clock_face;
 pub mod controls;
 pub mod description;
 pub mod gestures;
+pub mod list;
 pub mod mark;
 pub mod one_choice;
 pub mod shell;

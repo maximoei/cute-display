@@ -25,13 +25,16 @@ pub struct SettingsPage {
     pub title: String,
     pub days: [SettingRow; 7],
     pub ringtone: SettingRow,
+    pub alarm_volume: SettingRow,
+    /// `None` when no morning update is set up.
+    pub update_volume: Option<SettingRow>,
     pub wake_up_light: SettingRow,
     pub hint: &'static str,
 }
 
 impl SettingsPage {
     pub fn rows(&self) -> impl Iterator<Item = &SettingRow> {
-        self.days.iter().chain([&self.ringtone, &self.wake_up_light])
+        self.days.iter().chain([&self.ringtone, &self.alarm_volume]).chain(&self.update_volume).chain([&self.wake_up_light])
     }
 }
 

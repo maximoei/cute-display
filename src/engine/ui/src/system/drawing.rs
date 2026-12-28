@@ -1,13 +1,12 @@
 use embedded_graphics::mono_font::MonoFont;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
-use core::ops::Range;
-
 use embedded_graphics::primitives::{Line, PrimitiveStyle, Rectangle, Triangle};
 
 use super::minimal_drawing;
 use super::ui_state::{Current, SettingRow, SystemUiState};
 use crate::app_screen::DrawWithin;
+use crate::list::rows_in_sight;
 use crate::mark::Mark;
 use crate::text::{self, BODY, HINT, TITLE};
 
@@ -88,11 +87,6 @@ fn draw_value_at_the_right<D: DrawTarget<Color = BinaryColor>>(target: &mut D, v
     let width = text::width(value, &BODY);
     let left = row_top_left.x + row_width as i32 - BAR_PADDING - width as i32;
     text::write_in(target, value, Point::new(left, row_top_left.y + BAR_PADDING), width, &BODY, color);
-}
-
-fn rows_in_sight(count: usize, chosen: Option<usize>, fitting: usize) -> Range<usize> {
-    let start = chosen.map_or(0, |chosen| (chosen + 1).saturating_sub(fitting)).min(count.saturating_sub(fitting));
-    start..(start + fitting).min(count)
 }
 
 fn draw_more_arrow<D: DrawTarget<Color = BinaryColor>>(target: &mut D, base_left: Point, tip: Point) {
@@ -206,17 +200,6 @@ mod tests {
     fn state_with_many_apps_choosing(chosen: &str) -> SystemUiState {
         let apps = MANY_APPS.map(|title| AppRow { title, mark: if title == chosen { Mark::Chosen } else { Mark::Plain } }).into();
         SystemUiState { apps, ..state_choosing(chosen) }
-    }
-
-    #[test]
-    fn the_rows_shown_move_down_only_as_far_as_the_chosen_one_needs() {
-        assert_eq!(rows_in_sight(3, Some(2), 5), 0..3);
-        assert_eq!(rows_in_sight(7, None, 5), 0..5);
-        assert_eq!(rows_in_sight(7, Some(4), 5), 0..5);
-        assert_eq!(rows_in_sight(7, Some(5), 5), 1..6);
-        assert_eq!(rows_in_sight(7, Some(6), 5), 2..7);
-        assert_eq!(rows_in_sight(7, Some(9), 5), 2..7);
-        assert!(rows_in_sight(7, Some(3), 0).is_empty());
     }
 
     #[test]

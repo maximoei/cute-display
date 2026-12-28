@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use domain::fetch::Unavailable;
+use domain::sound::Volume;
 use domain::time::LocalTime;
 
 /// The sound is prepared a few minutes before the alarm, so it is not there earlier.
@@ -25,6 +26,10 @@ pub trait UpdateSource: Send {
 pub trait UpdatePlayer: Send {
     /// Plays the sound last fetched, once.
     fn play(&mut self);
+    /// Plays something at the volume of the update, also when no sound was fetched yet.
+    fn preview(&mut self);
+    /// Also changes the volume of what plays.
+    fn turn_to(&mut self, volume: Volume);
     fn silence(&mut self);
     fn is_playing(&self) -> bool;
 }
@@ -55,6 +60,7 @@ struct State {
     last_report: Option<Instant>,
     sound: Sound,
     last_fetch: Option<Instant>,
+    volume: Volume,
     player: Box<dyn UpdatePlayer>,
 }
 
@@ -65,8 +71,9 @@ pub struct MorningUpdate {
 }
 
 impl MorningUpdate {
-    pub fn new(source: Box<dyn UpdateSource>, player: Box<dyn UpdatePlayer>) -> Self {
-        let state = State { next: None, reported: None, last_report: None, sound: Sound::None, last_fetch: None, player };
+    pub fn new(source: Box<dyn UpdateSource>, mut player: Box<dyn UpdatePlayer>, volume: Volume) -> Self {
+        player.turn_to(volume);
+        let state = State { next: None, reported: None, last_report: None, sound: Sound::None, last_fetch: None, volume, player };
         Self { state: Arc::new(Mutex::new(state)), source: Arc::new(Mutex::new(source)) }
     }
 
@@ -94,6 +101,24 @@ impl MorningUpdate {
 
     pub fn is_playing(&self) -> bool {
         self.lock().player.is_playing()
+    }
+
+    pub fn volume(&self) -> Volume {
+        self.lock().volume
+    }
+
+    pub fn turn_to(&self, volume: Volume) {
+        let mut state = self.lock();
+        state.volume = volume;
+        state.player.turn_to(volume);
+    }
+
+    /// Starts nothing over what already plays.
+    pub fn preview(&self) {
+        let mut state = self.lock();
+        if !state.player.is_playing() {
+            state.player.preview();
+        }
     }
 
     pub fn silence(&self) {
@@ -174,7 +199,9 @@ mod tests {
         fetched: Vec<LocalTime>,
         offline: bool,
         played: u32,
+        previewed: u32,
         playing: bool,
+        volume: Option<Volume>,
     }
 
     #[derive(Clone, Default)]
@@ -203,6 +230,14 @@ mod tests {
             script.played += 1;
             script.playing = true;
         }
+        fn preview(&mut self) {
+            let mut script = self.0.lock().unwrap();
+            script.previewed += 1;
+            script.playing = true;
+        }
+        fn turn_to(&mut self, volume: Volume) {
+            self.0.lock().unwrap().volume = Some(volume);
+        }
         fn silence(&mut self) {
             self.0.lock().unwrap().playing = false;
         }
@@ -225,7 +260,7 @@ mod tests {
     impl Bench {
         fn with_alarm_at(next: LocalTime) -> Self {
             let home = StubHome::default();
-            let update = MorningUpdate::new(Box::new(home.clone()), Box::new(home.clone()));
+            let update = MorningUpdate::new(Box::new(home.clone()), Box::new(home.clone()), Volume::percent(70));
             Self { update, home, start: Instant::now(), next: Some(next) }
         }
 
@@ -320,6 +355,20 @@ mod tests {
         bench.turn(at(7, 3), false);
         assert_eq!(bench.script().fetched.len(), 3);
         assert_eq!(bench.script().played, 0);
+    }
+
+    #[test]
+    fn it_plays_at_its_volume_and_a_preview_does_not_start_over() {
+        let bench = Bench::with_alarm_at(at(7, 0));
+        assert_eq!(bench.script().volume, Some(Volume::percent(70)));
+        bench.update.preview();
+        bench.update.turn_to(Volume::percent(20));
+        bench.update.preview();
+        assert_eq!(bench.script().volume, Some(Volume::percent(20)));
+        assert_eq!(bench.script().previewed, 1);
+        bench.update.silence();
+        bench.update.preview();
+        assert_eq!((bench.update.volume(), bench.script().previewed), (Volume::percent(20), 2));
     }
 
     #[test]

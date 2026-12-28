@@ -3,6 +3,7 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{Circle, PrimitiveStyle, Rectangle};
 use forecast::day_weather;
 use ui::big_digits;
+use ui::list::rows_in_sight;
 use ui::mark::Mark;
 use ui::text::{self, BODY, HINT, TITLE};
 use ui::DrawWithin;
@@ -55,7 +56,9 @@ fn draw_settings<D: DrawTarget<Color = BinaryColor>>(page: &SettingsPage, target
     let value_left = name_left + NAME_CHARS * advance;
     let value_width = (area.top_left.x + area.size.width as i32 - value_left).max(0) as u32;
     let first_top = area.top_left.y + TITLE.character_size.height as i32 + GAP;
-    for (n, row) in (0..).zip(page.rows()) {
+    let fitting = usize::try_from((hint_top(area) - first_top) / ROW_PITCH).unwrap_or(0);
+    let shown = rows_in_sight(page.rows().count(), page.rows().position(|row| row.mark == Mark::Chosen), fitting);
+    for (n, row) in (0..).zip(page.rows().skip(shown.start).take(shown.len())) {
         let top = first_top + n * ROW_PITCH;
         if row.mark == Mark::Chosen {
             let dot_top = top + (BODY.character_size.height as i32 - DOT_DIAMETER as i32) / 2;
@@ -144,13 +147,19 @@ mod tests {
     }
 
     fn settings_state(value: &str) -> AlarmUiState {
-        let row = |name, n| SettingRow { name, value: value.into(), mark: if n == CHOSEN_DAY { Mark::Chosen } else { Mark::Plain } };
+        settings_state_choosing(CHOSEN_DAY, value)
+    }
+
+    fn settings_state_choosing(chosen: usize, value: &str) -> AlarmUiState {
+        let row = |name, n| SettingRow { name, value: value.into(), mark: if n == chosen { Mark::Chosen } else { Mark::Plain } };
         let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
         AlarmUiState::Settings(Box::new(SettingsPage {
             title: "Alarm settings (alarm off)".into(),
             days: core::array::from_fn(|n| row(names[n], n)),
             ringtone: row("Ringtone", names.len()),
-            wake_up_light: row("Wake-up light", names.len() + 1),
+            alarm_volume: row("Alarm volume", names.len() + 1),
+            update_volume: Some(row("Update volume", names.len() + 2)),
+            wake_up_light: row("Wake-up light", names.len() + 3),
             hint: "wheel: ringtone, playing softly   long: done   yellow: cancel",
         }))
     }
@@ -194,6 +203,20 @@ mod tests {
             let beside = Rectangle::new(Point::new(AREA.top_left.x, first_top + n * ROW_PITCH), Size::new(DOT_DIAMETER, BODY.character_size.height));
             assert_eq!(ink_in(&frame, beside), n == CHOSEN_DAY as i32, "row {n}");
         }
+    }
+
+    #[test]
+    fn every_row_chosen_is_in_sight_above_the_hint() {
+        for chosen in 0..11 {
+            let frame = render(&settings_state_choosing(chosen, "07:30"));
+            let dots = Rectangle::new(AREA.top_left + Point::new(0, 30), Size::new(DOT_DIAMETER, (hint_top(AREA) - AREA.top_left.y - 30) as u32));
+            assert!(ink_in(&frame, dots), "row {chosen}");
+        }
+    }
+
+    #[test]
+    fn the_last_settings_look_as_their_reference() {
+        references::check(&render(&settings_state_choosing(9, "[45%]")), env!("CARGO_MANIFEST_DIR"), "settings-last");
     }
 
     #[test]

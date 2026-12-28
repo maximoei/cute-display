@@ -90,11 +90,13 @@ mod tests {
             title: "Alarm settings (alarm on)".into(),
             days: days.map(|day| if day == "Saturday" { row(day, "[07]:00", Mark::Chosen) } else { row(day, "off", Mark::Plain) }),
             ringtone: row("Ringtone", "Zen", Mark::Plain),
+            alarm_volume: row("Alarm volume", "80%", Mark::Plain),
+            update_volume: Some(row("Update volume", "45%", Mark::Plain)),
             wake_up_light: row("Wake-up light", "30 min, 100%", Mark::Plain),
             hint: "wheel: hour, past 23 is off   long: minutes   yellow: cancel",
         };
         let lines = AlarmUiState::Settings(Box::new(page)).describe().text();
         assert_eq!(lines[..3], ["page settings", "title Alarm settings (alarm on)", "row Monday off"]);
-        assert_eq!(lines[7..], ["row Saturday [07]:00 *", "row Sunday off", "row Ringtone Zen", "row Wake-up light 30 min, 100%", "hint wheel: hour, past 23 is off long: minutes yellow: cancel"]);
+        assert_eq!(lines[7..], ["row Saturday [07]:00 *", "row Sunday off", "row Ringtone Zen", "row Alarm volume 80%", "row Update volume 45%", "row Wake-up light 30 min, 100%", "hint wheel: hour, past 23 is off long: minutes yellow: cancel"]);
     }
 }

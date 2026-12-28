@@ -38,18 +38,19 @@ fn install<D: DrawTarget<Color = BinaryColor>>(services: &dyn Services) -> Insta
     let ringer = SoundRinger::new(services.sound(), services.files());
     let alarm = AlarmClock::new(Box::new(store), Box::new(ringer), services.foreground());
     let weather = Weather::from_open_meteo(services);
-    let update = morning_update(services);
+    let update = morning_update(services, alarm.update_volume());
     let home = HomeWebhook::from_conf(services.files().as_ref(), services.internet()).map(|home| HomeLink::new(alarm.clone(), Box::new(home)));
     let screen = AlarmScreen::new(alarm.clone(), services.clock(), weather.clone()).with_morning_update(update.clone());
     InstalledApp { service: Arc::new(AlarmWithForecast { alarm, weather, update, home }), screen: Box::new(screen) }
 }
 
 /// `None` unless the card says where the update comes from.
-fn morning_update(services: &dyn Services) -> Option<MorningUpdate> {
+fn morning_update(services: &dyn Services, chosen: Option<Volume>) -> Option<MorningUpdate> {
     let conf = UpdateConf::read(services.files().as_ref())?;
-    let player = SoundUpdatePlayer::new(services.sound(), services.files(), conf.volume);
+    let player = SoundUpdatePlayer::new(services.sound(), services.files());
+    let volume = chosen.unwrap_or(conf.volume);
     let source = PreparedUpdate::new(conf, services.internet(), services.files());
-    Some(MorningUpdate::new(Box::new(source), Box::new(player)))
+    Some(MorningUpdate::new(Box::new(source), Box::new(player), volume))
 }
 
 struct AlarmWithForecast {

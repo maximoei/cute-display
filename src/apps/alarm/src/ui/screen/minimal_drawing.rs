@@ -101,7 +101,9 @@ mod tests {
             title: "Alarm settings (alarm off)".into(),
             days: core::array::from_fn(|n| row(names[n], n)),
             ringtone: row("Ringtone", names.len()),
-            wake_up_light: row("Wake-up light", names.len() + 1),
+            alarm_volume: row("Alarm volume", names.len() + 1),
+            update_volume: Some(row("Update volume", names.len() + 2)),
+            wake_up_light: row("Wake-up light", names.len() + 3),
             hint: "wheel: ringtone, playing softly   long: done   yellow: cancel",
         }))
     }

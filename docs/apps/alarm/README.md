@@ -6,13 +6,16 @@ choose another order, so it is on screen when the device starts.
 
 - **Yellow**: turns the alarm on or off. The wake-up times are kept.
 - **Wheel**: shows the weather of later hours. Turn it back to return.
-- **Long button**: opens the settings: a wake-up time for each day, the ringtone and the
-  wake-up light. It starts on today.
+- **Long button**: opens the settings: a wake-up time for each day, the ringtone, the
+  volume and the wake-up light. It starts on today.
   - **Wheel**: choose a day. **Long button**: set its hour, then its minutes.
   - Turning the hour above 23 or below 0 turns the alarm off for that day.
   - **Wheel** after Sunday: the ringtone. Press the **long button**, then turn the
     **wheel** to go through the ringtones. Each one plays softly. **Long button**: done.
-  - **Wheel** after the ringtone: the [wake-up light](#the-wake-up-light). Press the
+  - **Wheel** after the ringtone: the [volume](#the-volume) of the alarm, then of the
+    morning update. Press the **long button** and turn the **wheel** to set it. **Long
+    button**: done.
+  - **Wheel** after the volume: the [wake-up light](#the-wake-up-light). Press the
     **long button** and turn the **wheel** to set its minutes, then the same for its
     brightness. **Long button**: done.
   - **Yellow**: while you set one of them, it cancels the change. Otherwise, it
@@ -27,6 +30,16 @@ choose another order, so it is on screen when the device starts.
   - If nobody stops it, it stops after 15 minutes.
 - If a wake-up time passes while the device is off, or if you set it after it has
   passed, the alarm waits for the next day.
+
+## The volume
+
+- **Alarm volume**: how loud the alarm is after its first minute, from 1 to 100 %. It is
+  100 % until you change it. The alarm still starts softly, at a tenth of it.
+- **Update volume**: how loud the [morning update](#the-morning-update) is, from 1 to
+  100 %. It is there only if a morning update is set up.
+- The steps are 1 % up to 10 %, then 5 %.
+- While you set a volume, you hear it: the ringtone, or the last morning update. If there
+  was no morning update yet, the chime plays.
 
 ## The wake-up light
 
@@ -83,7 +96,8 @@ volume = 70
   the local time, such as `2027-01-04T07:05:00`, or `none` when the alarm is off.
 - `sound_url`: an MP3 file of at most 2 MB. `{date}`, which you can leave out, becomes
   the day of the alarm, such as `2027-01-04`.
-- `volume`: from 0 to 100. It is 70 if you leave it out.
+- `volume`: from 0 to 100. It is 70 if you leave it out. It no longer counts once you set
+  the [volume](#the-volume) on the device.
 
 ## Home Assistant
 
@@ -126,5 +140,5 @@ url = https://example.org/api/webhook/…
   [morning update](#the-morning-update). You write it.
 - `cute-display/apps/alarm/home-assistant.conf`: where [Home Assistant](#home-assistant)
   is. You write it.
-- `cute-display/apps/alarm/alarm.conf`: the wake-up times, the ringtone and the
-  wake-up light. The device writes it. Without a card, they are kept only until the power goes off.
+- `cute-display/apps/alarm/alarm.conf`: the wake-up times, the ringtone, the
+  volumes and the wake-up light. The device writes it. Without a card, they are kept only until the power goes off.

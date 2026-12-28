@@ -24,7 +24,8 @@ pub const RING_FOR: Duration = Duration::from_secs(15 * 60);
 /// An alarm this close must not be missed because the clock restarts.
 const SOON: Duration = Duration::from_secs(15 * 60);
 pub const VOLUME_RISES_OVER: Duration = Duration::from_secs(60);
-const FIRST_VOLUME: Volume = Volume::percent(10);
+/// Of the alarm's volume.
+const FIRST_PERCENT: u8 = 10;
 const PREVIEW_VOLUME: Volume = Volume::percent(30);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,11 +67,27 @@ pub enum Ringtone {
     Recorded(String),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AlarmSettings {
     pub schedule: AlarmSchedule,
     pub ringtone: Ringtone,
+    /// What the alarm rises to.
+    pub volume: Volume,
+    /// `None` until a person sets it here: then its own conf file says it.
+    pub update_volume: Option<Volume>,
     pub wake_up_light: WakeUpLight,
+}
+
+impl Default for AlarmSettings {
+    fn default() -> Self {
+        Self {
+            schedule: AlarmSchedule::default(),
+            ringtone: Ringtone::default(),
+            volume: Volume::percent(100),
+            update_volume: None,
+            wake_up_light: WakeUpLight::default(),
+        }
+    }
 }
 
 pub trait AlarmSettingsStore: Send {
@@ -94,10 +111,16 @@ pub enum AlarmState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Preview {
+    Softly,
+    AtTheAlarmsVolume,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Waiting,
-    /// Waiting, while the ringtone plays softly.
-    Previewing,
+    /// Waiting, while the ringtone plays.
+    Previewing(Preview),
     Ringing { since: LocalTime },
     Snoozed { until: LocalTime },
 }
@@ -150,19 +173,47 @@ impl AlarmClock {
 
     /// Plays the ringtone softly until the preview ends, or the alarm rings.
     pub fn preview(&self) {
+        self.start(Preview::Softly);
+    }
+
+    /// Plays the ringtone as loud as the alarm gets, until the preview ends, or the alarm
+    /// rings.
+    pub fn preview_volume(&self) {
+        self.start(Preview::AtTheAlarmsVolume);
+    }
+
+    fn start(&self, preview: Preview) {
         let mut inner = self.lock();
         if inner.phase == Phase::Waiting {
-            inner.phase = Phase::Previewing;
+            inner.phase = Phase::Previewing(preview);
             inner.sound();
         }
     }
 
     pub fn end_preview(&self) {
         let mut inner = self.lock();
-        if inner.phase == Phase::Previewing {
+        if let Phase::Previewing(_) = inner.phase {
             inner.phase = Phase::Waiting;
             inner.sound();
         }
+    }
+
+    pub fn volume(&self) -> Volume {
+        self.lock().settings.volume
+    }
+
+    /// Heard at once if the ringtone plays.
+    pub fn set_volume(&self, volume: Volume) {
+        self.change_settings(|settings| settings.volume = volume);
+        self.lock().sound();
+    }
+
+    pub fn update_volume(&self) -> Option<Volume> {
+        self.lock().settings.update_volume
+    }
+
+    pub fn set_update_volume(&self, volume: Volume) {
+        self.change_settings(|settings| settings.update_volume = Some(volume));
     }
 
     pub fn wake_up_light(&self) -> WakeUpLight {
@@ -185,7 +236,7 @@ impl AlarmClock {
     pub fn state(&self) -> AlarmState {
         let inner = self.lock();
         match inner.phase {
-            Phase::Waiting | Phase::Previewing => AlarmState::Waiting { next: inner.next_alarm() },
+            Phase::Waiting | Phase::Previewing(_) => AlarmState::Waiting { next: inner.next_alarm() },
             Phase::Ringing { .. } => AlarmState::Ringing,
             Phase::Snoozed { until } => AlarmState::Snoozed { until },
         }
@@ -269,11 +320,11 @@ impl AlarmClock {
         }
         match (inner.phase, inner.last_reading) {
             (Phase::Ringing { .. } | Phase::Snoozed { .. }, _) => light.full(),
-            (Phase::Waiting | Phase::Previewing, Some(now)) => inner.next_alarm().map_or(Level::OFF, |alarm| {
+            (Phase::Waiting | Phase::Previewing(_), Some(now)) => inner.next_alarm().map_or(Level::OFF, |alarm| {
                 let ahead = alarm.seconds_since_epoch() - now.seconds_since_epoch();
                 light.level(Duration::from_secs(u64::try_from(ahead).unwrap_or(0)))
             }),
-            (Phase::Waiting | Phase::Previewing, None) => Level::OFF,
+            (Phase::Waiting | Phase::Previewing(_), None) => Level::OFF,
         }
     }
 
@@ -282,7 +333,7 @@ impl AlarmClock {
         let previous = inner.last_reading.replace(now);
         let now_seconds = now.seconds_since_epoch();
         match inner.phase {
-            Phase::Waiting | Phase::Previewing => {
+            Phase::Waiting | Phase::Previewing(_) => {
                 let enabled = inner.settings.schedule.enabled;
                 let passed = previous
                     .and_then(|previous| inner.settings.schedule.next_from(one_second_after(previous)))
@@ -338,11 +389,10 @@ impl Inner {
         let volume = match (self.phase, self.last_reading) {
             (Phase::Ringing { since }, Some(now)) => {
                 let rising = percent_of(now.seconds_since_epoch() - since.seconds_since_epoch(), seconds(VOLUME_RISES_OVER));
-                let first = FIRST_VOLUME.as_percent();
-                let risen = u16::from(100 - first) * u16::from(rising.as_percent()) / 100;
-                Some(Volume::percent(first.saturating_add(u8::try_from(risen).unwrap_or(100))))
+                Some(risen_to(self.settings.volume, rising))
             }
-            (Phase::Previewing, _) => Some(PREVIEW_VOLUME),
+            (Phase::Previewing(Preview::Softly), _) => Some(PREVIEW_VOLUME.min(self.settings.volume)),
+            (Phase::Previewing(Preview::AtTheAlarmsVolume), _) => Some(self.settings.volume),
             _ => None,
         };
         match volume {
@@ -357,6 +407,12 @@ impl Inner {
             None => {}
         }
     }
+}
+
+fn risen_to(volume: Volume, rising: Level) -> Volume {
+    let share = u16::from(FIRST_PERCENT) + u16::from(100 - FIRST_PERCENT) * u16::from(rising.as_percent()) / 100;
+    let percent = (u16::from(volume.as_percent()) * share).div_ceil(100);
+    Volume::percent(u8::try_from(percent).unwrap_or(100))
 }
 
 fn one_second_after(time: LocalTime) -> LocalTime {
@@ -490,11 +546,42 @@ mod tests {
         alarm.tick(at(0, 7, 30, 0));
         assert_eq!(alarm.state(), AlarmState::Ringing);
         assert_eq!(foreground.app(), ID);
-        assert_eq!(ringer.volume(), Some(FIRST_VOLUME.as_percent()));
+        assert_eq!(ringer.volume(), Some(FIRST_PERCENT));
         alarm.tick(at(0, 7, 30, 30));
         assert_eq!(ringer.volume(), Some(55));
         alarm.tick(at(0, 7, 31, 10));
         assert_eq!(ringer.volume(), Some(100));
+    }
+
+    #[test]
+    fn it_rises_to_the_volume_chosen_and_is_never_silent() {
+        let (alarm, ringer, _) = alarm_clock();
+        alarm.set_volume(Volume::percent(40));
+        alarm.tick(at(0, 7, 30, 0));
+        assert_eq!(ringer.volume(), Some(4));
+        alarm.tick(at(0, 7, 30, 30));
+        assert_eq!(ringer.volume(), Some(22));
+        alarm.tick(at(0, 7, 31, 0));
+        assert_eq!(ringer.volume(), Some(40));
+        alarm.set_volume(Volume::percent(1));
+        alarm.tick(at(0, 7, 31, 1));
+        assert_eq!(ringer.volume(), Some(1));
+        alarm.snooze();
+        alarm.tick(at(0, 7, 40, 1));
+        assert_eq!(ringer.volume(), Some(1));
+    }
+
+    #[test]
+    fn a_preview_of_the_volume_follows_it_and_the_soft_one_is_never_louder_than_the_alarm() {
+        let (alarm, ringer, _) = alarm_clock();
+        alarm.preview_volume();
+        assert_eq!(ringer.volume(), Some(100));
+        alarm.set_volume(Volume::percent(20));
+        assert_eq!(ringer.volume(), Some(20));
+        alarm.end_preview();
+        assert_eq!(ringer.volume(), None);
+        alarm.preview();
+        assert_eq!(ringer.volume(), Some(20));
     }
 
     #[test]
@@ -519,7 +606,7 @@ mod tests {
         foreground.bring_to_front(RADAR);
         alarm.tick(at(0, 7, 41, 0));
         assert_eq!(alarm.state(), AlarmState::Ringing);
-        assert_eq!(ringer.volume(), Some(FIRST_VOLUME.as_percent()));
+        assert_eq!(ringer.volume(), Some(FIRST_PERCENT));
         assert_eq!(foreground.app(), ID);
     }
 
@@ -689,7 +776,7 @@ mod tests {
         alarm.tick(at(0, 7, 29, 59));
         alarm.preview();
         alarm.tick(at(0, 7, 30, 0));
-        assert_eq!(ringer.volume(), Some(FIRST_VOLUME.as_percent()));
+        assert_eq!(ringer.volume(), Some(FIRST_PERCENT));
         alarm.stop();
         alarm.tick(at(0, 7, 30, 1));
         assert_eq!(ringer.volume(), None);
@@ -715,11 +802,14 @@ mod tests {
         alarm.set_time_on(Weekday::Tuesday, TimeOfDay::new(6, 0));
         alarm.switch_on();
         alarm.set_ringtone(zen());
+        alarm.set_volume(Volume::percent(35));
+        alarm.set_update_volume(Volume::percent(45));
         let light = WakeUpLight::default().longer_by(2);
         alarm.set_wake_up_light(light);
         let again = AlarmClock::new(Box::new(store), Box::new(StubRinger::default()), foreground);
         assert_eq!(again.schedule(), alarm.schedule());
         assert!(again.schedule().enabled);
         assert_eq!((again.ringtone(), again.wake_up_light()), (zen(), light));
+        assert_eq!((again.volume(), again.update_volume()), (Volume::percent(35), Some(Volume::percent(45))));
     }
 }

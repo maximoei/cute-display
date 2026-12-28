@@ -108,6 +108,26 @@ fn a_wake_up_time_set_with_the_controls_is_kept_on_the_card_and_rings() {
 }
 
 #[test]
+fn a_volume_set_with_the_controls_is_heard_and_kept_on_the_card() {
+    let setup = Setup::default()
+        .with_file(GENERAL_CONF, "time_zone = UTC0\napps = alarm\n")
+        .with_file(ALARM_CONF, "enabled = yes\nsaturday = 07:00\nvolume = 60%\n");
+    let image = Image::start(setup);
+    let volume = || image.screen_lines("row").into_iter().find(|row| row.starts_with("row Alarm volume"));
+
+    image.press_long_button();
+    image.turn_wheel(3);
+    assert_eq!(volume().as_deref(), Some("row Alarm volume 60% *"));
+    image.press_long_button();
+    assert!(eventually(|| image.speaker.sounds_heard() > 0), "the ringtone plays");
+    image.turn_wheel(-3);
+    assert_eq!(volume().as_deref(), Some("row Alarm volume [45%] *"));
+    image.press_long_button();
+    let conf = image.file(ALARM_CONF).unwrap_or_default();
+    assert!(conf.contains("volume = 45%") && conf.contains("saturday = 07:00"), "{conf}");
+}
+
+#[test]
 fn a_spoken_update_is_asked_for_before_the_alarm_and_plays_once_when_the_alarm_is_stopped() {
     const REPORT: &str = "https://home/alarm?next=";
     const SOUND: &str = "https://home/sounds/";

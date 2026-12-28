@@ -1,6 +1,7 @@
 use conf_text::ConfText;
 use domain::calendar::Weekday;
 use domain::files::Files;
+use domain::sound::Volume;
 
 use crate::domain::alarm_clock::{AlarmSchedule, AlarmSettings, AlarmSettingsStore, Ringtone};
 use crate::domain::wake_up_light::WakeUpLight;
@@ -10,6 +11,8 @@ pub const ALARM_FILE: &str = "alarm.conf";
 
 const RINGTONE: &str = "ringtone";
 const CHIME: &str = "chime";
+const VOLUME: &str = "volume";
+const UPDATE_VOLUME: &str = "update_volume";
 const LIGHT_MINUTES: &str = "light_minutes";
 const LIGHT_BRIGHTNESS: &str = "light_brightness";
 
@@ -56,8 +59,12 @@ fn encode(settings: &AlarmSettings) -> String {
             Ringtone::Recorded(name) => name,
         },
     ));
+    let volume = percent_text(settings.volume.as_percent());
+    let update_volume = settings.update_volume.map(|volume| percent_text(volume.as_percent()));
+    pairs.push((VOLUME, volume.as_str()));
+    pairs.extend(update_volume.iter().map(|volume| (UPDATE_VOLUME, volume.as_str())));
     let light = settings.wake_up_light;
-    let (minutes, brightness) = (light.minutes().to_string(), format!("{}%", light.brightness_percent()));
+    let (minutes, brightness) = (light.minutes().to_string(), percent_text(light.brightness_percent()));
     pairs.extend([(LIGHT_MINUTES, minutes.as_str()), (LIGHT_BRIGHTNESS, brightness.as_str())]);
     ConfText::render(&pairs)
 }
@@ -72,14 +79,32 @@ fn decode(conf: &ConfText) -> AlarmSettings {
         None | Some(CHIME) => Ringtone::Chime,
         Some(name) => Ringtone::Recorded(name.into()),
     };
-    AlarmSettings { schedule, ringtone, wake_up_light: wake_up_light(conf) }
+    AlarmSettings {
+        schedule,
+        ringtone,
+        volume: volume(conf, VOLUME).unwrap_or(AlarmSettings::default().volume),
+        update_volume: volume(conf, UPDATE_VOLUME),
+        wake_up_light: wake_up_light(conf),
+    }
+}
+
+/// `None` for 0: an alarm that nobody hears is not one.
+fn volume(conf: &ConfText, key: &str) -> Option<Volume> {
+    percent(conf, key).filter(|percent| (1..=100).contains(percent)).map(Volume::percent)
+}
+
+fn percent_text(percent: u8) -> String {
+    format!("{percent}%")
+}
+
+fn percent(conf: &ConfText, key: &str) -> Option<u8> {
+    conf.get(key)?.trim_end_matches('%').trim_end().parse().ok()
 }
 
 fn wake_up_light(conf: &ConfText) -> WakeUpLight {
     let light = WakeUpLight::default();
     let light = conf.get(LIGHT_MINUTES).and_then(|text| light.with_minutes(text.parse().ok()?)).unwrap_or(light);
-    let brightness = conf.get(LIGHT_BRIGHTNESS).and_then(|text| text.trim_end_matches('%').trim_end().parse().ok());
-    brightness.and_then(|percent| light.with_brightness_percent(percent)).unwrap_or(light)
+    percent(conf, LIGHT_BRIGHTNESS).and_then(|percent| light.with_brightness_percent(percent)).unwrap_or(light)
 }
 
 #[cfg(test)]
@@ -97,7 +122,13 @@ mod tests {
         }
         schedule.set_time_on(Weekday::Saturday, TimeOfDay::new(9, 5));
         let wake_up_light = WakeUpLight::default().with_minutes(20).unwrap().with_brightness_percent(60).unwrap();
-        AlarmSettings { schedule, ringtone: Ringtone::Recorded("Lost Ark.mp3".into()), wake_up_light }
+        AlarmSettings {
+            schedule,
+            ringtone: Ringtone::Recorded("Lost Ark.mp3".into()),
+            volume: Volume::percent(80),
+            update_volume: Some(Volume::percent(45)),
+            wake_up_light,
+        }
     }
 
     #[test]
@@ -114,9 +145,9 @@ mod tests {
         assert_eq!(
             encode(&weekdays_at_seven()),
             "enabled = yes\nmonday = 07:00\ntuesday = 07:00\nwednesday = 07:00\nthursday = 07:00\nfriday = 07:00\n\
-             saturday = 09:05\nsunday = off\nringtone = Lost Ark.mp3\nlight_minutes = 20\nlight_brightness = 60%\n"
+             saturday = 09:05\nsunday = off\nringtone = Lost Ark.mp3\nvolume = 80%\nupdate_volume = 45%\nlight_minutes = 20\nlight_brightness = 60%\n"
         );
-        assert!(encode(&AlarmSettings::default()).ends_with("ringtone = chime\nlight_minutes = 30\nlight_brightness = 100%\n"));
+        assert!(encode(&AlarmSettings::default()).ends_with("ringtone = chime\nvolume = 100%\nlight_minutes = 30\nlight_brightness = 100%\n"));
     }
 
     #[test]
@@ -130,6 +161,16 @@ mod tests {
         assert_eq!(settings.schedule.time_on(Weekday::Wednesday), None);
         assert_eq!(settings.ringtone, Ringtone::Chime, "no ringtone line is the chime");
         assert_eq!(settings.wake_up_light, WakeUpLight::default(), "nor any line of the light");
+        assert_eq!((settings.volume, settings.update_volume), (Volume::percent(100), None), "nor of the volumes");
+    }
+
+    #[test]
+    fn a_volume_that_is_silent_or_damaged_is_as_if_not_set() {
+        for text in ["volume = 0%\nupdate_volume = 0\n", "volume = 101%\nupdate_volume = loud\n"] {
+            let files = FakeFiles::with(ALARM_FILE, text);
+            let settings = AlarmFile::new(Box::new(files)).load().unwrap();
+            assert_eq!((settings.volume, settings.update_volume), (Volume::percent(100), None));
+        }
     }
 
     #[test]
