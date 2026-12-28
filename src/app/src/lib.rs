@@ -8,7 +8,6 @@ mod stub_screen;
 
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::thread;
 use std::time::Duration;
 
 use domain::apps::{self, AppId, AppService, Foreground};
@@ -67,9 +66,10 @@ pub trait Hardware {
     /// The network thread's stack. Most of it is for the TLS of `Http`.
     const NETWORK_STACK_BYTES: usize;
 
-    /// Starts the speaker's thread. On it, the samples are computed while they play, and
-    /// read from the card.
-    fn spawn_speaker(play: impl FnOnce() + Send + 'static) -> Result<(), Fault>;
+    /// Starts a thread that needs a large stack: the speaker's, where the samples are
+    /// computed while they play, and read from the card; and the ui's, where the screens are
+    /// drawn. Neither may write the device's flash.
+    fn spawn_with_large_stack(name: &str, run: impl FnOnce() + Send + 'static) -> Result<(), Fault>;
 }
 
 pub struct Devices<H: Hardware> {
@@ -118,7 +118,7 @@ pub fn run<H: Hardware>(
     lighting.touched(steady.now());
 
     let (sound, player) = speaker_sound::sound(devices.speaker);
-    H::spawn_speaker(move || player.run())?;
+    H::spawn_with_large_stack("speaker", move || player.run())?;
 
     let keeper = Box::new(RtcKeeper::new(devices.rtc));
     let internet = card.clone().ok().map(|card| SharedInternet::new(OnDemandInternet::new(devices.wifi, devices.https, devices.udp, card, steady.clone())));
@@ -155,11 +155,7 @@ pub fn run<H: Hardware>(
     };
     let presentation = Presentation { controls, panel: devices.panel, read_out, steady: steady.clone(), started: steady.now(), clock: clock.clone(), settings, update, shown_white_on_black: false };
     let shown_lighting = lighting.clone();
-    thread::Builder::new()
-        .name("ui".into())
-        .stack_size(32 * 1024)
-        .spawn(move || presentation.run(foreground, shown_lighting, screens))
-        .map_err(Fault::new)?;
+    H::spawn_with_large_stack("ui", move || presentation.run(foreground, shown_lighting, screens))?;
 
     let started = steady.now();
     let mut unproven = Some(devices.firmware);

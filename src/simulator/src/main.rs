@@ -65,8 +65,8 @@ impl Hardware for Computer {
     /// Rust's default size: rustls, not optimised, needs far more than the ESP32's TLS.
     const NETWORK_STACK_BYTES: usize = 2 * 1024 * 1024;
 
-    fn spawn_speaker(play: impl FnOnce() + Send + 'static) -> Result<(), Fault> {
-        thread::Builder::new().name("speaker".into()).spawn(play).map(drop).map_err(Fault::new)
+    fn spawn_with_large_stack(name: &str, run: impl FnOnce() + Send + 'static) -> Result<(), Fault> {
+        thread::Builder::new().name(name.into()).spawn(run).map(drop).map_err(Fault::new)
     }
 }
 

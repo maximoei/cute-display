@@ -37,10 +37,11 @@ use crate::board::Board;
 
 const BUILD: &str = concat!("built ", env!("BUILD_TIME"));
 /// Decoding an MP3 while it plays uses 7 KB of stack on x86-64 in release, and 21 KB in
-/// debug. It was not measured on the Xtensa, so there is a margin. The stack is in PSRAM,
-/// because internal RAM has no room left for it once the Wi-Fi is up. The thread never
-/// writes the flash, and never runs while the flash cache is off.
-const SPEAKER_STACK_BYTES: usize = 32 * 1024;
+/// debug. It was not measured on the Xtensa, so there is a margin. Large stacks are in
+/// PSRAM: internal RAM often has no free block of this size left, and then the device
+/// cannot start. A thread with its stack there must not run while the flash cache is off, so
+/// it must never write the flash.
+const LARGE_STACK_BYTES: usize = 32 * 1024;
 
 struct Habity<Http, Udp>(PhantomData<fn() -> (Http, Udp)>);
 
@@ -61,16 +62,17 @@ impl<Http: HttpClient + Send + 'static, Udp: UdpClient + Send + 'static> Hardwar
 
     const NETWORK_STACK_BYTES: usize = 24 * 1024;
 
-    fn spawn_speaker(play: impl FnOnce() + Send + 'static) -> Result<(), Fault> {
+    fn spawn_with_large_stack(name: &str, run: impl FnOnce() + Send + 'static) -> Result<(), Fault> {
+        let fault = |e| Fault::new(format!("{name} thread: {e}"));
         let in_psram = ThreadSpawnConfiguration {
-            stack_size: SPEAKER_STACK_BYTES,
+            stack_size: LARGE_STACK_BYTES,
             stack_alloc_caps: MallocCap::Spiram | MallocCap::Cap8bit,
             ..Default::default()
         };
-        in_psram.set().map_err(|e| Fault::new(format!("speaker thread: {e}")))?;
-        let spawned = thread::Builder::new().name("speaker".into()).stack_size(SPEAKER_STACK_BYTES).spawn(play);
-        ThreadSpawnConfiguration::default().set().map_err(|e| Fault::new(format!("speaker thread: {e}")))?;
-        spawned.map(drop).map_err(Fault::new)
+        in_psram.set().map_err(fault)?;
+        let spawned = thread::Builder::new().name(name.into()).stack_size(LARGE_STACK_BYTES).spawn(run);
+        ThreadSpawnConfiguration::default().set().map_err(fault)?;
+        spawned.map(drop).map_err(|e| Fault::new(format!("{name} thread: {e}")))
     }
 }
 
