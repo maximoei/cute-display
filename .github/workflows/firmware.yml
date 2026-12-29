@@ -25,6 +25,9 @@ jobs:
       - run: git fetch https://github.com/mjfcolas/cute-display 'refs/tags/v*:refs/tags/v*'
 
       - uses: esp-rs/xtensa-toolchain@ec6d36527049a7f4fb2cb0c1a644668c1bb8a2a4 # v1.7.0
+        env:
+          # Without it, GitHub limits how often its API answers, and the build stops here.
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           buildtargets: esp32s3
           # From 1.99, the libclang that comes with it is 22, with which bindgen 0.71 leaves
