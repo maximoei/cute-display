@@ -6,12 +6,16 @@ on:
     branches: [clock, 'try-*']
   workflow_dispatch:
 
+# One build at a time, so that an older one never becomes the latest release.
+concurrency:
+  group: firmware-${{ github.ref }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write # to attach the image to a pre-release
+      contents: write # to publish the image as a release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,9 +58,9 @@ jobs:
           echo "image: $size bytes"
           test "$size" -le $((4 * 1024 * 1024))
 
-      # The clocks read update.conf from the release that GitHub marks as the latest one. A
-      # pre-release never is: to offer a build to the clocks, make it a full release.
-      - name: Attach it to a pre-release
+      # The clocks read update.conf from the release that GitHub marks as the latest one: so
+      # each build of the clock branch is offered to them.
+      - name: Offer it to the clocks as the latest release
         if: github.ref == 'refs/heads/clock'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,7 +71,7 @@ jobs:
             echo "image = https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/cute-display-minimalist.bin"
             echo "bytes = $(stat -c %s cute-display-minimalist.bin)"
           } | tee update.conf
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Minimalist build $GITHUB_RUN_NUMBER" \
             --notes "Image of the clock branch. Not a release of Cute Display." \
             cute-display-minimalist.bin cute-display-minimalist.bin.sha256 update.conf
