@@ -8,6 +8,7 @@ use ui::mark::Mark;
 use ui::text::{self, BODY, HINT, TITLE};
 use ui::DrawWithin;
 
+use super::minimal_drawing;
 use super::ui_state::{SettingsPage, ZenPage, ZenUiState};
 
 const PICTURE_WIDTH: u32 = 170;
@@ -34,6 +35,10 @@ impl DrawWithin for ZenUiState {
             ZenUiState::Zen(page) => draw_zen(page, target, area),
             ZenUiState::Settings(page) => draw_settings(page, target, area),
         }
+    }
+
+    fn draw_minimal_within<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, area: Rectangle) {
+        minimal_drawing::draw(self, target, area);
     }
 }
 
@@ -140,6 +145,7 @@ mod tests {
             time: TimeOfDay::new(22, 47),
             sound: "Norwegian fjell".into(),
             session: "7 h 13 min left".into(),
+            short_session: Some("7 h 13 min left".into()),
             volume: Some(Volume::percent(30)),
             hint: "wheel: volume   yellow: stop",
         })

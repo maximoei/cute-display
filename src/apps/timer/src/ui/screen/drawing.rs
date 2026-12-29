@@ -6,6 +6,7 @@ use ui::mark::Mark;
 use ui::text::{self, BODY, HINT};
 use ui::DrawWithin;
 
+use super::minimal_drawing;
 use super::ui_state::TimerPage;
 
 const TAB_PADDING: i32 = 5;
@@ -46,6 +47,10 @@ impl DrawWithin for TimerPage {
         let hint_top = area.top_left.y + area.size.height as i32 - HINT.character_size.height as i32;
         text::write(target, self.hint, Point::new(area.top_left.x, hint_top), area.size.width, &HINT);
     }
+
+    fn draw_minimal_within<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, area: Rectangle) {
+        minimal_drawing::draw(self, target, area);
+    }
 }
 
 #[cfg(test)]
@@ -63,11 +68,11 @@ mod tests {
     }
 
     fn set_page() -> TimerPage {
-        TimerPage { modes: tabs("Pomodoro"), count: Count::Minutes(25), status: "Work, then 5 min of rest; 4 rounds".into(), hint: "wheel: minutes   yellow: start   long: mode" }
+        TimerPage { modes: tabs("Pomodoro"), count: Count::Minutes(25), status: "Work, then 5 min of rest; 4 rounds".into(), short_status: None, hint: "wheel: minutes   yellow: start   long: mode" }
     }
 
     fn last_minute_page() -> TimerPage {
-        TimerPage { modes: tabs("Timer"), count: Count::Seconds(42), status: "Counting down".into(), hint: "yellow: pause   long: stop" }
+        TimerPage { modes: tabs("Timer"), count: Count::Seconds(42), status: "Counting down".into(), short_status: Some("Counting down".into()), hint: "yellow: pause   long: stop" }
     }
 
     fn render(page: &TimerPage) -> Frame {

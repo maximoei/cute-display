@@ -14,6 +14,8 @@ pub struct ZenPage {
     pub sound: String,
     /// When the next session starts, or how much time the current one has left.
     pub session: String,
+    /// For the minimal look. `None` when no session starts by itself.
+    pub short_session: Option<String>,
     /// During a session.
     pub volume: Option<Volume>,
     pub hint: &'static str,

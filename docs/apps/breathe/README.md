@@ -20,6 +20,13 @@ stop.
 - **Wheel**: the volume, kept for next time.
 - **Yellow**: stop.
 
+## The minimal look
+
+With the [look](../system/README.md#settings) set to minimal:
+
+- One breath of the chosen rhythm, under its name. The dots are the three rhythms. While
+  you breathe, the line below says for how long. The volume does not show.
+
 ## Configuration
 
 - `cute-display/apps/breathe/breathe.conf`: the rhythm and the volume. The device writes

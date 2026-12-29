@@ -5,6 +5,7 @@ use ui::mark::Mark;
 use ui::text::{self, BODY, HINT, LIST};
 use ui::DrawWithin;
 
+use super::minimal_drawing;
 use super::ui_state::{BreathePage, Session};
 use crate::domain::breathing::Fullness;
 
@@ -45,6 +46,10 @@ impl DrawWithin for BreathePage {
             text::write(target, &format!("Volume {}%", volume.as_percent()), Point::new(dot_left, top + body_height), status_width, &BODY);
         }
         text::write(target, self.hint, Point::new(area.top_left.x, hint_top), area.size.width, &HINT);
+    }
+
+    fn draw_minimal_within<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, area: Rectangle) {
+        minimal_drawing::draw(self, target, area);
     }
 }
 

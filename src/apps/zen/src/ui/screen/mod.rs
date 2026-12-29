@@ -1,5 +1,6 @@
 mod description;
 mod drawing;
+mod minimal_drawing;
 mod ui_state;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -74,14 +75,14 @@ impl ZenScreen {
 
     fn zen_page(&self, language: Language) -> ZenPage {
         let settings = self.zen.settings();
-        let (session, volume, hint) = match self.zen.state() {
+        let (session, short_session, volume, hint) = match self.zen.state() {
             ZenState::InSession { left } => {
                 let left = time_left(left, language);
                 let session = match language {
                     Language::English => format!("{left} left"),
                     Language::Dutch => format!("Nog {left}"),
                 };
-                (session, Some(settings.volume), language.pick("wheel: volume   yellow: stop", "wiel: volume   geel: stop"))
+                (session.clone(), Some(session), Some(settings.volume), language.pick("wheel: volume   yellow: stop", "wiel: volume   geel: stop"))
             }
             ZenState::Resting => {
                 let length = hours(settings.length.as_hours().into(), language);
@@ -95,13 +96,15 @@ impl ZenScreen {
                         Language::Dutch => format!("Geen tijd ingesteld; duurt {length}"),
                     },
                 };
-                (session, None, language.pick("yellow: start a session   long: settings", "geel: sessie starten   lang: instellingen"))
+                let short_session = settings.starts_at.map(|starts_at| format!("{} {}", language.pick("Daily at", "Dagelijks om"), clock_time(starts_at)));
+                (session, short_session, None, language.pick("yellow: start a session   long: settings", "geel: sessie starten   lang: instellingen"))
             }
         };
         ZenPage {
             time: self.clock.now().map(|now| now.time_of_day),
             sound: soundscape_name(&settings.soundscape, language).into(),
             session,
+            short_session,
             volume,
             hint,
         }
@@ -441,7 +444,9 @@ mod tests {
     fn the_yellow_button_starts_a_session_and_stops_it() {
         let mut bench = Bench::new();
         assert_eq!(bench.zen_page().hint, "yellow: start a session   long: settings");
+        assert_eq!(bench.zen_page().short_session, None, "no start time is set");
         bench.press(Button::Yellow);
+        assert_eq!(bench.zen_page().short_session.as_deref(), Some("1 h left"));
         assert!(matches!(bench.zen.state(), ZenState::InSession { .. }));
         assert_eq!((bench.zen_page().session.as_str(), bench.zen_page().volume), ("1 h left", Some(Volume::percent(30))));
         assert_eq!(bench.zen_page().hint, "wheel: volume   yellow: stop");

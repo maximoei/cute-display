@@ -10,8 +10,9 @@ What changes from one release to the next, for people who own the clock.
 - [System](docs/apps/system/README.md): the brightness of the backlight can be set, from
   0 (off) to 100 %, in steps of 0.1 % up to 2 %. It stays at 20 % until you change it.
 - [System](docs/apps/system/README.md): with the look set to minimal, the alarm clock
-  shows only the time and the next alarm, and its settings and the system app show one
-  thing at a time. The look stays full until you change it.
+  shows only the time and the next alarm, and the settings show one thing at a time. The
+  other apps show only what matters most, in the same large, thin letters. The look stays
+  full until you change it.
 - [System](docs/apps/system/README.md): the screen can be white on black, always or only
   at night, from 22:30 to 7:00.
 - [Alarm clock](docs/apps/alarm/README.md#the-morning-update): after you stop the alarm,

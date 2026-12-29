@@ -6,6 +6,8 @@ pub struct TimerPage {
     pub count: Count,
     /// What is counted down, or what it does once it starts.
     pub status: String,
+    /// For the minimal look. `None` until the timer starts.
+    pub short_status: Option<String>,
     pub hint: &'static str,
 }
 

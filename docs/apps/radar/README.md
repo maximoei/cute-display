@@ -11,6 +11,12 @@ Shows the aircraft around the device, from the open data of [adsb.fi](https://ad
 - **Long button**: update now.
 - It updates every 15 s, only while it is on screen.
 
+## The minimal look
+
+With the [look](../system/README.md#settings) set to minimal:
+
+- The aircraft and the range, without names, airports or the list of the nearest ones.
+
 ## Configuration
 
 - **Place**: the device's place, in `cute-display/general.conf`. See the

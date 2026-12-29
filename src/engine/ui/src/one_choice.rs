@@ -3,15 +3,11 @@
 
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{Circle, PrimitiveStyle, Rectangle};
+use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 
 use crate::clock_face::{Letters, LINE, TIME, VALUE};
+use crate::minimal_page::{beginning_that_fits, draw_dots, write_name};
 
-const NAME_ABOVE_CENTRE: i32 = 88;
-const DOTS_BELOW_CENTRE: i32 = 94;
-const DOT_PITCH: i32 = 18;
-const CHOSEN_DOT: u32 = 9;
-const PLAIN_DOT: u32 = 3;
 const UNDERLINE_GAP: i32 = 8;
 const UNDERLINE_HEIGHT: u32 = 4;
 
@@ -25,20 +21,9 @@ pub struct OneChoice<'a> {
 
 impl OneChoice<'_> {
     pub fn draw<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, area: Rectangle) {
-        let centre = area.center();
-        LINE.draw_centred(target, &self.name.to_uppercase(), centre - Point::new(0, NAME_ABOVE_CENTRE));
-        draw_value(target, self.value, centre, area.size.width);
-        self.draw_dots(target, centre + Point::new(0, DOTS_BELOW_CENTRE));
-    }
-
-    fn draw_dots<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, centre: Point) {
-        let first = centre.x - (self.rows.saturating_sub(1) as i32 * DOT_PITCH) / 2;
-        for (row, n) in (0..self.rows).zip(0..) {
-            let diameter = if row == self.row { CHOSEN_DOT } else { PLAIN_DOT };
-            let _ = Circle::with_center(Point::new(first + n * DOT_PITCH, centre.y), diameter)
-                .into_styled(PrimitiveStyle::with_fill(BinaryColor::On))
-                .draw(target);
-        }
+        write_name(target, self.name, area);
+        draw_value(target, self.value, area.center(), area.size.width);
+        draw_dots(target, self.row, self.rows, area);
     }
 }
 
@@ -60,14 +45,6 @@ fn draw_value<D: DrawTarget<Color = BinaryColor>>(target: &mut D, value: &str, c
 /// The largest font that has the letters and the room.
 fn letters_for(text: &str, width: u32) -> &'static Letters {
     [&TIME, &VALUE].into_iter().find(|letters| letters.has_all(text) && letters.width(text) <= width).unwrap_or(&LINE)
-}
-
-fn beginning_that_fits(letters: &Letters, text: &str, width: u32) -> String {
-    let mut shown = text.to_owned();
-    while letters.width(&shown) > width {
-        shown.pop();
-    }
-    shown
 }
 
 fn split_at_brackets(value: &str) -> (&str, Option<&str>, &str) {

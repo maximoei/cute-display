@@ -1,5 +1,6 @@
 mod description;
 mod drawing;
+mod minimal_drawing;
 mod ui_state;
 
 use std::hash::{DefaultHasher, Hash, Hasher};

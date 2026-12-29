@@ -8,9 +8,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).parent
 OUT = HERE.parent.parent / 'src/engine/ui/src/clock_face/glyphs.rs'
-PRINTABLE = ''.join(map(chr, range(0x20, 0x7f)))
+PRINTABLE = ''.join(map(chr, range(0x20, 0x7f))) + '°'
 FONTS = (
-    ('TIME', 124, 300, '0123456789:-'),
+    ('TIME', 124, 300, '0123456789:-°'),
     ('VALUE', 58, 300, PRINTABLE),
     ('LINE', 25, 400, PRINTABLE),
 )

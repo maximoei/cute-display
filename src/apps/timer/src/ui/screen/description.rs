@@ -29,6 +29,7 @@ mod tests {
             modes: [tab("Timer", Mark::Plain), tab("Pomodoro", Mark::Chosen), tab("Nap", Mark::Plain)],
             count: Count::Seconds(42),
             status: "Work, round 3 of 4".into(),
+            short_status: Some("Work, round 3 of 4".into()),
             hint: "yellow: pause   long: stop",
         };
         assert_eq!(

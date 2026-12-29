@@ -20,7 +20,7 @@ The new settings leave the clock as the original has it until you change them. O
 wake-up light is different from the start: it comes up more softly.
 
 - [Minimal look](docs/apps/alarm/README.md#the-minimal-look): only the time and the next
-  alarm on the screen, and settings that show one thing at a time.
+  alarm on the screen, and settings that show one thing at a time. Every app has it.
 - [Brightness of the backlight](docs/apps/system/README.md#settings): from 0 to 100 %,
   with very small steps for a dark bedroom.
 - [White on black](docs/apps/system/README.md#settings): always, or only at night.

@@ -51,6 +51,7 @@ mod tests {
             time: TimeOfDay::new(22, 5),
             sound: "Rain".into(),
             session: "Every day at 22:30 for 2 h".into(),
+            short_session: Some("Daily at 22:30".into()),
             volume: None,
             hint: "yellow: start a session   long: settings",
         };

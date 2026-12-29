@@ -62,7 +62,7 @@ mod tests {
     use crate::ui::screen::HourColumn;
 
     fn state(page: ShownPage) -> WeatherUiState {
-        WeatherUiState { language: Language::English, title: "Paris".into(), page, status: "updated just now".into() }
+        WeatherUiState { language: Language::English, title: "Paris".into(), page, status: "updated just now".into(), trouble: None }
     }
 
     #[test]
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn the_week_says_each_day_and_either_page_says_when_there_is_no_forecast_yet() {
-        let day = WeekDay { name: "Sat", sky: Sky::Snow, range: " -2° / 3°".into(), rain: Some("rain  60%".into()) };
+        let day = WeekDay { name: "Sat", sky: Sky::Snow, range: " -2° / 3°".into(), low: "-2°".into(), high: "3°".into(), rain: Some("rain  60%".into()) };
         assert_eq!(state(ShownPage::Week(Some(vec![day]))).describe().text(), ["title Paris", "page week", "day Sat Snow -2° / 3° rain 60%", "status updated just now"]);
         assert_eq!(state(ShownPage::Week(None)).describe().text(), ["title Paris", "page week", "forecast No forecast yet", "status updated just now"]);
         assert_eq!(state(ShownPage::Today(None)).describe().text()[2], "forecast No forecast yet");

@@ -1,5 +1,6 @@
 mod description;
 mod drawing;
+mod minimal_drawing;
 mod ui_state;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -38,7 +39,12 @@ impl TimerScreen {
             TimerState::Ringing { after: Stretch::Nap } => (Count::Seconds(0), language.pick("Time to wake up", "Tijd om wakker te worden").into(), language.pick("yellow: stop", "geel: stop")),
             TimerState::Ringing { .. } => (Count::Seconds(0), language.pick("Time is up", "De tijd is om").into(), language.pick("yellow: stop", "geel: stop")),
         };
-        TimerPage { modes, count, status, hint }
+        let short_status = match self.timer.state() {
+            TimerState::Set => None,
+            TimerState::Paused { .. } => Some(language.pick("Paused", "Gepauzeerd").into()),
+            TimerState::Counting { .. } | TimerState::Ringing { .. } => Some(status.clone()),
+        };
+        TimerPage { modes, count, status, short_status, hint }
     }
 
     /// During a nap, only yellow does anything, so that a person who is half awake cannot
@@ -196,6 +202,7 @@ mod tests {
         bench.press(Button::Long);
         assert_eq!((bench.chosen_mode(), bench.screen.ui_state(Language::English).count), ("Pomodoro", Count::Minutes(25)));
         assert_eq!(bench.screen.ui_state(Language::English).status, "Work, then 5 min of rest; 4 rounds");
+        assert_eq!(bench.screen.ui_state(Language::English).short_status, None);
         bench.press(Button::Long);
         bench.press(Button::Long);
         assert_eq!((bench.chosen_mode(), bench.screen.ui_state(Language::English).count), ("Timer", Count::Minutes(8)));
@@ -209,6 +216,7 @@ mod tests {
         bench.input(Input::Turn(5));
         bench.press(Button::Yellow);
         assert_eq!(bench.screen.ui_state(Language::English).status, "Paused: Counting down");
+        assert_eq!(bench.screen.ui_state(Language::English).short_status.as_deref(), Some("Paused"));
         assert_eq!(bench.screen.ui_state(Language::English).hint, "yellow: go on   long: stop");
         bench.press(Button::Yellow);
         assert_eq!(bench.screen.ui_state(Language::English).count, Count::Minutes(10), "the wheel changed nothing");
@@ -277,6 +285,7 @@ mod tests {
         bench.press(Button::Long);
         bench.press(Button::Yellow);
         assert_eq!(bench.screen.ui_state(Language::English).status, "Work, round 1 of 4");
+        assert_eq!(bench.screen.ui_state(Language::English).short_status.as_deref(), Some("Work, round 1 of 4"));
         bench.after(Duration::from_secs(25 * 60));
         assert_eq!((bench.screen.ui_state(Language::English).status.as_str(), bench.screen.ui_state(Language::English).count), ("Break, round 1 of 4", Count::Minutes(5)));
     }

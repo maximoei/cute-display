@@ -8,6 +8,8 @@ pub struct WeatherUiState {
     pub title: String,
     pub page: ShownPage,
     pub status: String,
+    /// Why there is no newer forecast, when the last update failed.
+    pub trouble: Option<String>,
 }
 
 /// `None` until the first forecast arrives.
@@ -46,5 +48,7 @@ pub struct WeekDay {
     pub name: &'static str,
     pub sky: Sky,
     pub range: String,
+    pub low: String,
+    pub high: String,
     pub rain: Option<String>,
 }

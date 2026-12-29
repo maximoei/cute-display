@@ -30,6 +30,13 @@ the last minute.
 - During a nap, only **yellow** works, and it stops the nap. So you cannot change a
   setting by mistake while you are half asleep.
 
+## The minimal look
+
+With the [look](../system/README.md#settings) set to minimal:
+
+- The count, under the mode before the start, and under the status after it. The dots are
+  the three modes.
+
 ## Configuration
 
 - `cute-display/apps/timer/timer.conf`: the mode and the length of each mode. The device

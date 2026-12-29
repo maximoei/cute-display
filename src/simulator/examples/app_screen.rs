@@ -1,6 +1,6 @@
 //! Writes one screen of the app as a raw frame:
 //!
-//!   cargo run -p simulator --example app_screen -- out.fb <screen> [dutch]
+//!   cargo run -p simulator --example app_screen -- out.fb <screen> [minimal] [dutch]
 //!
 //! The screens are the ones that `main` names. Any other name gives the system app's screen.
 
@@ -296,10 +296,6 @@ fn main() -> std::io::Result<()> {
 
     match screen {
         "alarm" => foreground.bring_to_front(alarm::ID),
-        "alarm-minimal" => {
-            settings.choose_next_look();
-            foreground.bring_to_front(alarm::ID);
-        }
         "alarm-settings" => {
             foreground.bring_to_front(alarm::ID);
             let press = ButtonSample { presses: 1, held: false };
@@ -344,14 +340,14 @@ fn main() -> std::io::Result<()> {
             let press = ButtonSample { presses: 2, held: false };
             shell.on_sample(&ControlsSample { long: press, ..Default::default() }, core::time::Duration::ZERO);
         }
-        "system-minimal" => {
-            settings.choose_next_look();
-            foreground.open_system();
-        }
         _ => foreground.open_system(),
     }
 
-    if args.get(3).is_some_and(|language| language == "dutch") {
+    let asked_for = |option: &str| args.iter().skip(3).any(|arg| arg == option);
+    if asked_for("minimal") {
+        settings.choose_next_look();
+    }
+    if asked_for("dutch") {
         settings.choose_next_language();
     }
     let mut frame = Frame::blank();

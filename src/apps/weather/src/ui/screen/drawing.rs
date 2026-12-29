@@ -10,6 +10,7 @@ use ui::big_digits::TEMPERATURE;
 use ui::text::{self, BODY, HINT, LIST, TITLE};
 use ui::DrawWithin;
 
+use super::minimal_drawing;
 use super::ui_state::{HourColumn, ShownPage, TodayPage, WeatherUiState, WeekDay};
 use super::{HOURS, NO_FORECAST};
 use crate::ui::wind_arrow;
@@ -50,6 +51,10 @@ impl DrawWithin for WeatherUiState {
             ShownPage::Today(None) | ShownPage::Week(None) => text::write(target, NO_FORECAST.to(self.language), body.top_left, body.size.width, &BODY),
         }
         text::write(target, &self.status, Point::new(left, status_top), area.size.width, &HINT);
+    }
+
+    fn draw_minimal_within<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, area: Rectangle) {
+        minimal_drawing::draw(self, target, area);
     }
 }
 
@@ -210,12 +215,12 @@ mod tests {
 
     fn week() -> Vec<WeekDay> {
         ["Today", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"]
-            .map(|name| WeekDay { name, sky: Sky::Rain, range: " -12° / 21°".into(), rain: Some("rain 100%".into()) })
+            .map(|name| WeekDay { name, sky: Sky::Rain, range: " -12° / 21°".into(), low: "-12°".into(), high: "21°".into(), rain: Some("rain 100%".into()) })
             .into()
     }
 
     fn state(page: ShownPage) -> WeatherUiState {
-        WeatherUiState { language: Language::English, title: "Saint-Rémy-de-Provence".into(), page, status: "offline: no Wi-Fi: put wifi.conf".into() }
+        WeatherUiState { language: Language::English, title: "Saint-Rémy-de-Provence".into(), page, status: "offline: no Wi-Fi: put wifi.conf".into(), trouble: None }
     }
 
     fn render(state: &WeatherUiState) -> Frame {

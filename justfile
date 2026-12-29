@@ -29,7 +29,7 @@ lint:
     cargo clippy --workspace --all-targets
     cd src/firmware && source ~/export-esp.sh && cargo clippy --release
 
-# draw an app screen into a PNG; the screens are the ones `main` names in src/simulator/examples/app_screen.rs
+# draw an app screen into a PNG; the screens are the ones `main` names in src/simulator/examples/app_screen.rs, and `just preview "weather minimal"` draws the minimal look
 preview screen="system" zoom="2":
     cargo run --quiet -p simulator --example app_screen -- /tmp/cute-display.fb {{screen}}
     uv run --quiet --project tools/link python -m cute_display_link.frame /tmp/cute-display.fb /tmp/cute-display.png {{zoom}}

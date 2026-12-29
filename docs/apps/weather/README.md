@@ -17,6 +17,15 @@ weather and the next hours.
 - **Long button**: update now.
 - It updates by itself every hour. The bottom of the screen says how old the forecast is.
 
+## The minimal look
+
+With the [look](../system/README.md#settings) set to minimal:
+
+- **Today**: the sky, the temperature now, and the day's lowest and highest temperatures
+  and chance of rain. If the last update failed, the reason is there instead.
+- **The week**: a column for each day after today, with the highest temperature above the
+  lowest.
+
 ## Configuration
 
 - **Place**: the device's place, in `cute-display/general.conf`. See the

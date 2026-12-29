@@ -7,6 +7,7 @@ pub mod description;
 pub mod gestures;
 pub mod list;
 pub mod mark;
+pub mod minimal_page;
 pub mod one_choice;
 pub mod shell;
 pub mod system;

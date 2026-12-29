@@ -4,6 +4,7 @@ use embedded_graphics::primitives::{Circle, Line, PrimitiveStyle, Rectangle, Tri
 use ui::text::{self, HINT, LIST, TITLE};
 use ui::DrawWithin;
 
+use super::minimal_drawing;
 use super::ui_state::{FromPlace, RadarUiState};
 use crate::ui::radar_view::{aircraft_triangle, place_labels, LabelWanted, Scope};
 
@@ -33,6 +34,10 @@ impl DrawWithin for RadarUiState {
         );
         draw_nearest(target, column, self);
         draw_footer(target, column, self);
+    }
+
+    fn draw_minimal_within<D: DrawTarget<Color = BinaryColor>>(&self, target: &mut D, area: Rectangle) {
+        minimal_drawing::draw(self, target, area);
     }
 }
 

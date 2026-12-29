@@ -1,5 +1,6 @@
 mod description;
 mod drawing;
+mod minimal_drawing;
 mod ui_state;
 
 use domain::clock::Clock;
@@ -81,6 +82,7 @@ impl Screen for WeatherScreen {
             title: report.place.clone().unwrap_or_else(|| language.pick("Weather", "Weer").into()),
             page,
             status: status_line(&report, &self.clock, language),
+            trouble: trouble(&report.status, language),
         }
     }
 
@@ -118,6 +120,8 @@ fn week(forecast: &Forecast, language: Language) -> Vec<WeekDay> {
             name: if n == 0 { language.pick("Today", "Vandaag") } else { calendar_names::short_weekday(day.date.weekday(), language) },
             sky: day.sky,
             range: format!("{:>4} / {}", temperature(day.low), temperature(day.high)),
+            low: temperature(day.low),
+            high: temperature(day.high),
             rain: day.rain_chance.map(|rain| format!("{} {:>4}", language.pick("rain", "regen"), percent(rain))),
         })
         .collect()
@@ -128,6 +132,14 @@ fn day_line(day: &DayForecast, language: Language) -> String {
     match day.rain_chance {
         Some(rain) => format!("{range}   {} {}", language.pick("rain", "regen"), percent(rain)),
         None => range,
+    }
+}
+
+fn trouble(status: &FetchStatus, language: Language) -> Option<String> {
+    match status {
+        FetchStatus::NoPlace => Some(language.pick("no place: put general.conf", "geen plaats: general.conf ontbreekt").into()),
+        FetchStatus::Failed(why) => Some(format!("offline: {why}")),
+        FetchStatus::NeverFetched | FetchStatus::Updating | FetchStatus::UpToDate => None,
     }
 }
 
@@ -151,8 +163,7 @@ fn status_line(report: &WeatherReport, clock: &Clock, language: Language) -> Str
                 Language::Dutch => format!("bijgewerkt: {minutes} min geleden   lang: nu   wiel: vandaag/week"),
             },
         },
-        FetchStatus::NoPlace => language.pick("no place: put general.conf", "geen plaats: general.conf ontbreekt").into(),
-        FetchStatus::Failed(why) => format!("offline: {why}"),
+        FetchStatus::NoPlace | FetchStatus::Failed(_) => trouble(&report.status, language).unwrap_or_default(),
     }
 }
 

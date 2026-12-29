@@ -36,6 +36,14 @@ session starts every day at a set time, or whenever you start it.
 - If a file cannot be played, brown noise plays instead.
 - The [setup](../../install.md#run-the-setup) offers to copy Habity's sleep sounds there.
 
+## The minimal look
+
+With the [look](../system/README.md#settings) set to minimal:
+
+- The time, with the sound above it, and below it the daily start time, or how much of the
+  session is left. The volume does not show.
+- The settings show one row at a time, and the part that the wheel changes is underlined.
+
 ## Configuration
 
 - `cute-display/apps/zen/zen.conf`: when sessions start, their length, the sound and the
