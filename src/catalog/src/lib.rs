@@ -24,7 +24,7 @@ mod tests {
 
     #[test]
     fn the_installer_offers_every_app_by_its_name_and_title() {
-        let listed: Vec<String> = APPS.iter().map(|app| format!("'{}': '{}'", app.id.name(), app.title)).collect();
+        let listed: Vec<String> = APPS.iter().map(|app| format!("'{}': '{}'", app.id.name(), app.title.english)).collect();
         let expected = format!("TITLES = {{{}}}", listed.join(", "));
         let installer = include_str!("../../../tools/installer/src/cute_display_installer/config/apps.py");
         assert!(installer.lines().any(|line| line == expected), "{INSTALLER_APPS} should say: {expected}");

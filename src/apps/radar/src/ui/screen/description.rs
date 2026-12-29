@@ -1,3 +1,4 @@
+use domain::language::Language;
 use domain::place::CompassPoint;
 use ui::{Describe, Description};
 
@@ -10,11 +11,11 @@ impl Describe for RadarUiState {
         description.say("title", &self.title);
         description.say("range", &format!("{} km", self.range_km));
         for airport in &self.airports {
-            description.say("airport", &format!("{} {}", airport.label.as_deref().unwrap_or("?"), distance_and_direction(airport.from_place)));
+            description.say("airport", &format!("{} {}", airport.label.as_deref().unwrap_or("?"), distance_and_direction(airport.from_place, self.language)));
         }
         for aircraft in &self.aircraft {
             let track = aircraft.track_degrees.map_or_else(|| "no track".into(), |track| format!("track {track:.0}°"));
-            description.say("aircraft", &format!("{} {} {track}", aircraft.label.as_deref().unwrap_or("?"), distance_and_direction(aircraft.from_place)));
+            description.say("aircraft", &format!("{} {} {track}", aircraft.label.as_deref().unwrap_or("?"), distance_and_direction(aircraft.from_place, self.language)));
         }
         for listed in &self.nearest {
             description.say("nearest", &format!("{} {}", listed.identity, listed.whereabouts));
@@ -28,8 +29,8 @@ impl Describe for RadarUiState {
     }
 }
 
-fn distance_and_direction(from: FromPlace) -> String {
-    format!("{} {}", distance(from.east_km.hypot(from.north_km)), CompassPoint::toward(from.east_km, from.north_km).abbreviation())
+fn distance_and_direction(from: FromPlace, language: Language) -> String {
+    format!("{} {}", distance(from.east_km.hypot(from.north_km), language), CompassPoint::toward(from.east_km, from.north_km).abbreviation())
 }
 
 #[cfg(test)]
@@ -40,6 +41,7 @@ mod tests {
     #[test]
     fn each_mark_is_said_by_how_far_and_which_way_it_is() {
         let state = RadarUiState {
+            language: Language::English,
             title: "Notre-Dame".into(),
             range_km: 25,
             airports: vec![AirportMark { from_place: FromPlace { east_km: -6.0, north_km: -15.0 }, label: Some("LFPO".into()) }],

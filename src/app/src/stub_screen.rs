@@ -1,3 +1,4 @@
+use domain::language::Language;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Rectangle;
@@ -24,7 +25,7 @@ impl Screen for StubScreen {
 
     fn on_input(&mut self, _: Input) {}
 
-    fn ui_state(&self) -> Blank {
+    fn ui_state(&self, _: Language) -> Blank {
         Blank
     }
 }

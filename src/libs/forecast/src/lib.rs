@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use domain::apps::{AppService, Services};
 use domain::calendar::Date;
 use domain::fetch::{FetchStatus, Unavailable};
+use domain::language::Language;
 use domain::place::{CompassPoint, Place, PlaceSource};
 use domain::time::{LocalTime, TimeOfDay};
 
@@ -29,15 +30,15 @@ pub enum Sky {
 }
 
 impl Sky {
-    pub fn name(self) -> &'static str {
+    pub fn name(self, language: Language) -> &'static str {
         match self {
-            Self::Clear => "Clear",
-            Self::PartlyCloudy => "Partly cloudy",
-            Self::Cloudy => "Cloudy",
-            Self::Fog => "Fog",
-            Self::Rain => "Rain",
-            Self::Snow => "Snow",
-            Self::Storm => "Storm",
+            Self::Clear => language.pick("Clear", "Helder"),
+            Self::PartlyCloudy => language.pick("Partly cloudy", "Halfbewolkt"),
+            Self::Cloudy => language.pick("Cloudy", "Bewolkt"),
+            Self::Fog => language.pick("Fog", "Mist"),
+            Self::Rain => language.pick("Rain", "Regen"),
+            Self::Snow => language.pick("Snow", "Sneeuw"),
+            Self::Storm => language.pick("Storm", "Onweer"),
         }
     }
 }

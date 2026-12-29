@@ -1,3 +1,4 @@
+use domain::language::Language;
 use forecast::units::{millimetres, temperature};
 use ui::{Describe, Description};
 
@@ -12,15 +13,15 @@ impl Describe for WeatherUiState {
             ShownPage::Today(today) => {
                 description.say("page", "today");
                 match today {
-                    Some(today) => describe_today(&mut description, today),
-                    None => description.say("forecast", NO_FORECAST),
+                    Some(today) => describe_today(&mut description, today, self.language),
+                    None => description.say("forecast", NO_FORECAST.to(self.language)),
                 }
             }
             ShownPage::Week(days) => {
                 description.say("page", "week");
                 match days {
-                    Some(days) => days.iter().for_each(|day| describe_day(&mut description, day)),
-                    None => description.say("forecast", NO_FORECAST),
+                    Some(days) => days.iter().for_each(|day| describe_day(&mut description, day, self.language)),
+                    None => description.say("forecast", NO_FORECAST.to(self.language)),
                 }
             }
         }
@@ -29,8 +30,8 @@ impl Describe for WeatherUiState {
     }
 }
 
-fn describe_today(description: &mut Description, today: &TodayPage) {
-    description.say("now", &format!("{} {}", today.sky.name(), temperature(today.temperature)));
+fn describe_today(description: &mut Description, today: &TodayPage, language: Language) {
+    description.say("now", &format!("{} {}", today.sky.name(language), temperature(today.temperature)));
     description.say("feels", &temperature(today.feels_like));
     if let Some(day) = &today.day {
         description.say("day", day);
@@ -43,13 +44,13 @@ fn describe_today(description: &mut Description, today: &TodayPage) {
     for hour in &today.hours {
         let rain = hour.likely_rain.as_deref().unwrap_or_default();
         let fallen = hour.fallen.map_or(String::new(), millimetres);
-        description.say("hour", &format!("{} {} {} {rain} {fallen}", hour.hour, hour.sky.name(), hour.temperature));
+        description.say("hour", &format!("{} {} {} {rain} {fallen}", hour.hour, hour.sky.name(language), hour.temperature));
     }
 }
 
-fn describe_day(description: &mut Description, day: &WeekDay) {
+fn describe_day(description: &mut Description, day: &WeekDay, language: Language) {
     let rain = day.rain.as_deref().unwrap_or_default();
-    description.say("day", &format!("{} {} {} {rain}", day.name, day.sky.name(), day.range));
+    description.say("day", &format!("{} {} {} {rain}", day.name, day.sky.name(language), day.range));
 }
 
 #[cfg(test)]
@@ -61,7 +62,7 @@ mod tests {
     use crate::ui::screen::HourColumn;
 
     fn state(page: ShownPage) -> WeatherUiState {
-        WeatherUiState { title: "Paris".into(), page, status: "updated just now".into() }
+        WeatherUiState { language: Language::English, title: "Paris".into(), page, status: "updated just now".into() }
     }
 
     #[test]

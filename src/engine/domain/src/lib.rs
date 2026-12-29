@@ -5,6 +5,7 @@ pub mod fetch;
 pub mod files;
 pub mod firmware_update;
 pub mod internet;
+pub mod language;
 pub mod lighting;
 pub mod place;
 pub mod settings;

@@ -1,7 +1,10 @@
+use domain::language::Language;
+
 use crate::mark::Mark;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemUiState {
+    pub language: Language,
     pub title: &'static str,
     pub version: &'static str,
     pub apps: Vec<AppRow>,

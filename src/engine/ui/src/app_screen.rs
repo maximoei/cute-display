@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use domain::apps::{AppId, AppService, Services};
+use domain::language::{Language, Translated};
 use domain::settings::Look;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
@@ -33,7 +34,7 @@ pub trait Screen {
         0
     }
     fn on_input(&mut self, input: Input);
-    fn ui_state(&self) -> Self::UiState;
+    fn ui_state(&self, language: Language) -> Self::UiState;
 }
 
 pub trait HostedScreen<D: DrawTarget<Color = BinaryColor>> {
@@ -41,7 +42,7 @@ pub trait HostedScreen<D: DrawTarget<Color = BinaryColor>> {
     fn left(&mut self);
     fn version(&self) -> u64;
     fn on_input(&mut self, input: Input);
-    fn draw(&self, target: &mut D, area: Rectangle, look: Look) -> Description;
+    fn draw(&self, target: &mut D, area: Rectangle, look: Look, language: Language) -> Description;
 }
 
 impl<D: DrawTarget<Color = BinaryColor>, S: Screen> HostedScreen<D> for S {
@@ -61,8 +62,8 @@ impl<D: DrawTarget<Color = BinaryColor>, S: Screen> HostedScreen<D> for S {
         Screen::on_input(self, input);
     }
 
-    fn draw(&self, target: &mut D, area: Rectangle, look: Look) -> Description {
-        let state = self.ui_state();
+    fn draw(&self, target: &mut D, area: Rectangle, look: Look, language: Language) -> Description {
+        let state = self.ui_state(language);
         match look {
             Look::Full => state.draw_within(target, area),
             Look::Minimal => state.draw_minimal_within(target, area),
@@ -80,6 +81,6 @@ pub type Install<D> = fn(&dyn Services) -> InstalledApp<D>;
 
 pub struct Installable<D> {
     pub id: AppId,
-    pub title: &'static str,
+    pub title: Translated,
     pub install: Install<D>,
 }

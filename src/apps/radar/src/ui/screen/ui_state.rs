@@ -1,5 +1,8 @@
+use domain::language::Language;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RadarUiState {
+    pub language: Language,
     pub title: String,
     pub range_km: u32,
     pub airports: Vec<AirportMark>,

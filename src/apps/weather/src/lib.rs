@@ -3,6 +3,7 @@ mod ui;
 use std::sync::Arc;
 
 use ::domain::apps::{AppId, Services};
+use ::domain::language::Translated;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use forecast::Weather;
@@ -13,7 +14,7 @@ pub use crate::ui::screen::WeatherScreen;
 pub const ID: AppId = AppId::new("weather");
 
 pub const fn app<D: DrawTarget<Color = BinaryColor>>() -> Installable<D> {
-    Installable { id: ID, title: "Weather", install: install::<D> }
+    Installable { id: ID, title: Translated { english: "Weather", dutch: "Weer" }, install: install::<D> }
 }
 
 fn install<D: DrawTarget<Color = BinaryColor>>(services: &dyn Services) -> InstalledApp<D> {

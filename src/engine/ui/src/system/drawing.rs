@@ -15,6 +15,8 @@ const COLUMN_GAP: i32 = 16;
 const BAR_PADDING: i32 = 3;
 const ROW_GAP: i32 = 4;
 const SETTING_GAP: i32 = 1;
+/// Smaller than an app's, so that every setting has room.
+const SETTING_PADDING: i32 = 1;
 const MORE_ARROW_WIDTH: i32 = 10;
 const MORE_ARROW_HEIGHT: i32 = 6;
 
@@ -42,13 +44,13 @@ impl DrawWithin for SystemUiState {
 
         let columns_bottom = hint_top - SECTION_GAP;
         let first_app_top = columns_top + heading(target, "apps", Point::new(left, columns_top), apps_width as u32, &HINT);
-        let row_pitch = row_height() + ROW_GAP;
+        let row_pitch = row_height(BAR_PADDING) + ROW_GAP;
         let fitting = usize::try_from((columns_bottom - MORE_ARROW_HEIGHT - first_app_top + ROW_GAP) / row_pitch).unwrap_or(0);
         let chosen = self.apps.iter().position(|app| app.mark == Mark::Chosen);
         let shown = rows_in_sight(self.apps.len(), chosen, fitting);
         let mut apps_top = first_app_top;
         for app in self.apps.get(shown.clone()).unwrap_or_default() {
-            apps_top += draw_row(target, app.title, Point::new(left, apps_top), apps_width as u32, app.mark) + ROW_GAP;
+            apps_top += draw_row(target, app.title, Point::new(left, apps_top), apps_width as u32, app.mark, BAR_PADDING) + ROW_GAP;
         }
         let more_left = left + apps_width - MORE_ARROW_WIDTH;
         if shown.start > 0 {
@@ -59,7 +61,7 @@ impl DrawWithin for SystemUiState {
             let top = columns_bottom - MORE_ARROW_HEIGHT;
             draw_more_arrow(target, Point::new(more_left, top), Point::new(more_left + MORE_ARROW_WIDTH / 2, top + MORE_ARROW_HEIGHT));
         }
-        let mut settings_top = columns_top + heading(target, "settings", Point::new(settings_left, columns_top), settings_width, &HINT);
+        let mut settings_top = columns_top + heading(target, self.language.pick("settings", "instellingen"), Point::new(settings_left, columns_top), settings_width, &HINT);
         for setting in &self.settings {
             settings_top += draw_setting(target, setting, Point::new(settings_left, settings_top), settings_width) + SETTING_GAP;
         }
@@ -72,7 +74,7 @@ impl DrawWithin for SystemUiState {
 }
 
 fn draw_setting<D: DrawTarget<Color = BinaryColor>>(target: &mut D, setting: &SettingRow, top_left: Point, width: u32) -> i32 {
-    let height = draw_row(target, setting.name, top_left, width, setting.mark);
+    let height = draw_row(target, setting.name, top_left, width, setting.mark, SETTING_PADDING);
     if let Some(current) = setting.choices.iter().find(|choice| choice.current == Current::Yes) {
         draw_value_at_the_right(target, &current.label, top_left, width, setting.mark);
     }
@@ -86,7 +88,7 @@ fn draw_value_at_the_right<D: DrawTarget<Color = BinaryColor>>(target: &mut D, v
     };
     let width = text::width(value, &BODY);
     let left = row_top_left.x + row_width as i32 - BAR_PADDING - width as i32;
-    text::write_in(target, value, Point::new(left, row_top_left.y + BAR_PADDING), width, &BODY, color);
+    text::write_in(target, value, Point::new(left, row_top_left.y + SETTING_PADDING), width, &BODY, color);
 }
 
 fn draw_more_arrow<D: DrawTarget<Color = BinaryColor>>(target: &mut D, base_left: Point, tip: Point) {
@@ -94,12 +96,12 @@ fn draw_more_arrow<D: DrawTarget<Color = BinaryColor>>(target: &mut D, base_left
     let _ = Triangle::new(base_left, base_right, tip).into_styled(PrimitiveStyle::with_fill(BinaryColor::On)).draw(target);
 }
 
-fn row_height() -> i32 {
-    BODY.character_size.height as i32 + 2 * BAR_PADDING
+fn row_height(padding: i32) -> i32 {
+    BODY.character_size.height as i32 + 2 * padding
 }
 
-fn draw_row<D: DrawTarget<Color = BinaryColor>>(target: &mut D, label: &str, top_left: Point, width: u32, mark: Mark) -> i32 {
-    let height = row_height() as u32;
+fn draw_row<D: DrawTarget<Color = BinaryColor>>(target: &mut D, label: &str, top_left: Point, width: u32, mark: Mark, padding: i32) -> i32 {
+    let height = row_height(padding) as u32;
     let color = match mark {
         Mark::Chosen => {
             let _ = Rectangle::new(top_left, Size::new(width, height)).into_styled(PrimitiveStyle::with_fill(BinaryColor::On)).draw(target);
@@ -108,7 +110,7 @@ fn draw_row<D: DrawTarget<Color = BinaryColor>>(target: &mut D, label: &str, top
         Mark::Plain => BinaryColor::On,
     };
     let inner = width.saturating_sub(2 * BAR_PADDING as u32);
-    text::write_in(target, label, top_left + Point::new(BAR_PADDING, BAR_PADDING), inner, &BODY, color);
+    text::write_in(target, label, top_left + Point::new(BAR_PADDING, padding), inner, &BODY, color);
     height as i32
 }
 
@@ -119,6 +121,7 @@ fn heading<D: DrawTarget<Color = BinaryColor>>(target: &mut D, name: &str, top_l
 
 #[cfg(test)]
 mod tests {
+    use domain::language::Language;
     use hal::display::{Frame, HEIGHT, WIDTH};
     use ui_testing::references;
 
@@ -128,7 +131,7 @@ mod tests {
     const AREA: Rectangle = Rectangle::new(Point::new(8, 8), Size::new(382, 224));
 
     const APPS: [&str; 3] = ["Alarm clock", "Weather", "Radar"];
-    const SETTINGS: [&str; 6] = ["Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Update"];
+    const SETTINGS: [&str; 7] = ["Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Language", "Update"];
 
     fn state_choosing(chosen: &str) -> SystemUiState {
         let mark = |name: &str| if name == chosen { Mark::Chosen } else { Mark::Plain };
@@ -137,6 +140,7 @@ mod tests {
             labels.iter().zip(0..).map(|(label, n)| Choice { label: (*label).into(), current: current(n) }).collect()
         };
         SystemUiState {
+            language: Language::English,
             title: "System",
             version: "2026.9.0",
             apps: APPS.map(|title| AppRow { title, mark: mark(title) }).into(),
@@ -146,7 +150,8 @@ mod tests {
                 SettingRow { name: SETTINGS[2], mark: mark(SETTINGS[2]), choices: choices(&["off", "10%", "30%", "50%", "100%"]) },
                 SettingRow { name: SETTINGS[3], mark: mark(SETTINGS[3]), choices: vec![Choice { label: "full".into(), current: Current::Yes }] },
                 SettingRow { name: SETTINGS[4], mark: mark(SETTINGS[4]), choices: vec![Choice { label: "always".into(), current: Current::Yes }] },
-                SettingRow { name: SETTINGS[5], mark: mark(SETTINGS[5]), choices: vec![Choice { label: "check".into(), current: Current::Yes }] },
+                SettingRow { name: SETTINGS[5], mark: mark(SETTINGS[5]), choices: vec![Choice { label: "English".into(), current: Current::Yes }] },
+                SettingRow { name: SETTINGS[6], mark: mark(SETTINGS[6]), choices: vec![Choice { label: "check".into(), current: Current::Yes }] },
             ],
             hint: "wheel: choose   click or long: open or change   yellow: back",
         }
@@ -236,5 +241,22 @@ mod tests {
     #[test]
     fn a_setting_chosen_looks_as_its_reference() {
         references::check(&render(&state_choosing("Backlight")), env!("CARGO_MANIFEST_DIR"), "system-setting-chosen");
+    }
+
+    #[test]
+    fn every_dutch_setting_leaves_room_for_its_longest_value() {
+        let row = |name, label: &str| SettingRow { name, mark: Mark::Plain, choices: vec![Choice { label: label.into(), current: Current::Yes }] };
+        let settings = vec![
+            row("Schermlicht", "altijd"),
+            row("Helderheid", "[100%]"),
+            row("Leeslamp", "100%"),
+            row("Weergave", "volledig"),
+            row("Wit op zwart", "altijd"),
+            row("Taal", "Nederlands"),
+            row("Update", "installeren"),
+        ];
+        let apps = vec![AppRow { title: "Wekker", mark: Mark::Plain }, AppRow { title: "Ademen", mark: Mark::Chosen }];
+        let state = SystemUiState { language: Language::Dutch, title: "Systeem", settings, apps, hint: "wiel: kiezen   klik of lang: openen/wijzigen   geel: terug", ..state_choosing("Radar") };
+        references::check(&render(&state), env!("CARGO_MANIFEST_DIR"), "system-dutch");
     }
 }

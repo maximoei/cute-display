@@ -7,6 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use domain::apps::{AppId, Foreground};
 use domain::firmware_update::{FirmwareUpdate, UpdateState};
+use domain::language::{Language, Translated};
 use domain::settings::{BacklightBrightness, BacklightDuration, Look, ReadingLamp, Settings, WhiteOnBlack};
 
 pub use ui_state::{AppRow, Choice, Current, SettingRow, SystemUiState};
@@ -22,19 +23,21 @@ enum Setting {
     ReadingLamp,
     Look,
     WhiteOnBlack,
+    Language,
     Update,
 }
 
 impl Setting {
-    const ALL: [Self; 6] = [Self::Backlight, Self::Brightness, Self::ReadingLamp, Self::Look, Self::WhiteOnBlack, Self::Update];
+    const ALL: [Self; 7] = [Self::Backlight, Self::Brightness, Self::ReadingLamp, Self::Look, Self::WhiteOnBlack, Self::Language, Self::Update];
 
-    fn name(self) -> &'static str {
+    fn name(self, language: Language) -> &'static str {
         match self {
-            Self::Backlight => "Backlight",
-            Self::Brightness => "Brightness",
-            Self::ReadingLamp => "Reading lamp",
-            Self::Look => "Look",
-            Self::WhiteOnBlack => "White on black",
+            Self::Backlight => language.pick("Backlight", "Schermlicht"),
+            Self::Brightness => language.pick("Brightness", "Helderheid"),
+            Self::ReadingLamp => language.pick("Reading lamp", "Leeslamp"),
+            Self::Look => language.pick("Look", "Weergave"),
+            Self::WhiteOnBlack => language.pick("White on black", "Wit op zwart"),
+            Self::Language => language.pick("Language", "Taal"),
             Self::Update => "Update",
         }
     }
@@ -43,7 +46,7 @@ impl Setting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OfferedApp {
     pub app: AppId,
-    pub title: &'static str,
+    pub title: Translated,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,16 +55,22 @@ enum Row {
     Setting(Setting),
 }
 
-const TITLE: &str = "System";
-const HINT: &str = "wheel: choose   click or long: open or change   yellow: back";
-const BRIGHTNESS_HINT: &str = "wheel: brighter or dimmer   long: done   yellow: cancel";
+const TITLE: Translated = Translated { english: "System", dutch: "Systeem" };
+const HINT: Translated = Translated {
+    english: "wheel: choose   click or long: open or change   yellow: back",
+    dutch: "wiel: kiezen   klik of lang: openen/wijzigen   geel: terug",
+};
+const BRIGHTNESS_HINT: Translated = Translated {
+    english: "wheel: brighter or dimmer   long: done   yellow: cancel",
+    dutch: "wiel: feller of zwakker   lang: klaar   geel: annuleren",
+};
 
-fn backlight_label(duration: BacklightDuration) -> &'static str {
+fn backlight_label(duration: BacklightDuration, language: Language) -> &'static str {
     match duration {
         BacklightDuration::FiveSeconds => "5 s",
         BacklightDuration::TenSeconds => "10 s",
         BacklightDuration::ThirtySeconds => "30 s",
-        BacklightDuration::Always => "always",
+        BacklightDuration::Always => language.pick("always", "altijd"),
     }
 }
 
@@ -73,39 +82,39 @@ fn current_if(is_current: bool) -> Current {
     }
 }
 
-fn reading_lamp_label(lamp: ReadingLamp) -> String {
+fn reading_lamp_label(lamp: ReadingLamp, language: Language) -> String {
     match lamp {
-        ReadingLamp::Off => "off".into(),
+        ReadingLamp::Off => language.pick("off", "uit").into(),
         lamp => format!("{}%", lamp.level().as_percent()),
     }
 }
 
-fn look_label(look: Look) -> &'static str {
+fn look_label(look: Look, language: Language) -> &'static str {
     match look {
-        Look::Full => "full",
-        Look::Minimal => "minimal",
+        Look::Full => language.pick("full", "volledig"),
+        Look::Minimal => language.pick("minimal", "minimaal"),
     }
 }
 
-fn white_on_black_label(when: WhiteOnBlack) -> &'static str {
+fn white_on_black_label(when: WhiteOnBlack, language: Language) -> &'static str {
     match when {
-        WhiteOnBlack::Never => "never",
-        WhiteOnBlack::AtNight => "night",
-        WhiteOnBlack::Always => "always",
+        WhiteOnBlack::Never => language.pick("never", "nooit"),
+        WhiteOnBlack::AtNight => language.pick("night", "nacht"),
+        WhiteOnBlack::Always => language.pick("always", "altijd"),
     }
 }
 
 /// The progress in steps of ten, because each new label refreshes the screen.
-fn update_label(state: &UpdateState) -> String {
+fn update_label(state: &UpdateState, language: Language) -> String {
     match state {
-        UpdateState::NotAsked => "check".into(),
-        UpdateState::Checking => "checking".into(),
-        UpdateState::UpToDate => "up to date".into(),
-        UpdateState::Available => "install".into(),
-        UpdateState::NotNow => "not now".into(),
+        UpdateState::NotAsked => language.pick("check", "controleren").into(),
+        UpdateState::Checking => language.pick("checking", "zoekt").into(),
+        UpdateState::UpToDate => language.pick("up to date", "actueel").into(),
+        UpdateState::Available => language.pick("install", "installeren").into(),
+        UpdateState::NotNow => language.pick("not now", "niet nu").into(),
         UpdateState::Installing { percent } => format!("{}%", percent / 10 * 10),
-        UpdateState::Restarting => "restarting".into(),
-        UpdateState::Failed(_) => "failed".into(),
+        UpdateState::Restarting => language.pick("restarting", "herstart").into(),
+        UpdateState::Failed(_) => language.pick("failed", "mislukt").into(),
     }
 }
 
@@ -137,11 +146,11 @@ impl SystemScreen {
         }
     }
 
-    fn choices(&self, setting: Setting) -> Vec<Choice> {
+    fn choices(&self, setting: Setting, language: Language) -> Vec<Choice> {
         match setting {
             Setting::Backlight => {
                 let current = self.settings.backlight();
-                BacklightDuration::ALL.map(|d| Choice { label: backlight_label(d).into(), current: current_if(d == current) }).into()
+                BacklightDuration::ALL.map(|d| Choice { label: backlight_label(d, language).into(), current: current_if(d == current) }).into()
             }
             Setting::Brightness => {
                 let brightness = self.settings.backlight_brightness();
@@ -150,11 +159,12 @@ impl SystemScreen {
             }
             Setting::ReadingLamp => {
                 let current = self.settings.reading_lamp();
-                ReadingLamp::ALL.map(|lamp| Choice { label: reading_lamp_label(lamp), current: current_if(lamp == current) }).into()
+                ReadingLamp::ALL.map(|lamp| Choice { label: reading_lamp_label(lamp, language), current: current_if(lamp == current) }).into()
             }
-            Setting::Look => vec![Choice { label: look_label(self.settings.look()).into(), current: Current::Yes }],
-            Setting::WhiteOnBlack => vec![Choice { label: white_on_black_label(self.settings.white_on_black()).into(), current: Current::Yes }],
-            Setting::Update => vec![Choice { label: update_label(&self.update.state()), current: Current::Yes }],
+            Setting::Look => vec![Choice { label: look_label(self.settings.look(), language).into(), current: Current::Yes }],
+            Setting::WhiteOnBlack => vec![Choice { label: white_on_black_label(self.settings.white_on_black(), language).into(), current: Current::Yes }],
+            Setting::Language => vec![Choice { label: language.own_name().into(), current: Current::Yes }],
+            Setting::Update => vec![Choice { label: update_label(&self.update.state(), language), current: Current::Yes }],
         }
     }
 
@@ -177,15 +187,16 @@ impl SystemScreen {
 impl Screen for SystemScreen {
     type UiState = SystemUiState;
 
-    fn ui_state(&self) -> SystemUiState {
+    fn ui_state(&self, language: Language) -> SystemUiState {
         SystemUiState {
-            title: TITLE,
+            language,
+            title: TITLE.to(language),
             version: self.version,
-            apps: self.offered.iter().map(|&offered| AppRow { title: offered.title, mark: self.mark(Row::App(offered)) }).collect(),
+            apps: self.offered.iter().map(|&offered| AppRow { title: offered.title.to(language), mark: self.mark(Row::App(offered)) }).collect(),
             settings: Setting::ALL
-                .map(|setting| SettingRow { name: setting.name(), mark: self.mark(Row::Setting(setting)), choices: self.choices(setting) })
+                .map(|setting| SettingRow { name: setting.name(language), mark: self.mark(Row::Setting(setting)), choices: self.choices(setting, language) })
                 .into(),
-            hint: if self.brightness_to_put_back.is_some() { BRIGHTNESS_HINT } else { HINT },
+            hint: if self.brightness_to_put_back.is_some() { BRIGHTNESS_HINT.to(language) } else { HINT.to(language) },
         }
     }
 
@@ -203,7 +214,7 @@ impl Screen for SystemScreen {
 
     fn version(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        update_label(&self.update.state()).hash(&mut hasher);
+        update_label(&self.update.state(), Language::English).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -223,6 +234,7 @@ impl Screen for SystemScreen {
                 Some(Row::Setting(Setting::ReadingLamp)) => self.settings.choose_next_reading_lamp(),
                 Some(Row::Setting(Setting::Look)) => self.settings.choose_next_look(),
                 Some(Row::Setting(Setting::WhiteOnBlack)) => self.settings.choose_next_white_on_black(),
+                Some(Row::Setting(Setting::Language)) => self.settings.choose_next_language(),
                 Some(Row::Setting(Setting::Update)) => self.update.ask_for_next_step(),
                 None => {}
             },
@@ -237,10 +249,11 @@ mod tests {
     use domain_testing::settings::StubSettingsStore;
 
     use super::*;
+    use crate::app_screen::Describe;
 
-    const ALARM: OfferedApp = OfferedApp { app: AppId::new("alarm"), title: "Alarm clock" };
-    const WEATHER: OfferedApp = OfferedApp { app: AppId::new("weather"), title: "Weather" };
-    const RADAR: OfferedApp = OfferedApp { app: AppId::new("radar"), title: "Radar" };
+    const ALARM: OfferedApp = OfferedApp { app: AppId::new("alarm"), title: Translated::same_in_all("Alarm clock") };
+    const WEATHER: OfferedApp = OfferedApp { app: AppId::new("weather"), title: Translated::same_in_all("Weather") };
+    const RADAR: OfferedApp = OfferedApp { app: AppId::new("radar"), title: Translated::same_in_all("Radar") };
     const OFFERED: [OfferedApp; 3] = [ALARM, WEATHER, RADAR];
 
     fn opened_from(app: OfferedApp) -> (SystemScreen, Foreground, Settings) {
@@ -263,7 +276,7 @@ mod tests {
 
     fn turn_to(screen: &mut SystemScreen, name: &str) {
         for _ in 0..screen.rows().len() {
-            if names_on_chosen_rows(&screen.ui_state()) == [name] {
+            if names_on_chosen_rows(&screen.ui_state(Language::English)) == [name] {
                 return;
             }
             input(screen, Input::Turn(1));
@@ -278,7 +291,7 @@ mod tests {
     #[test]
     fn the_app_it_was_opened_from_is_chosen_first() {
         let (screen, _, _) = opened_from(RADAR);
-        assert_eq!(names_on_chosen_rows(&screen.ui_state()), ["Radar"]);
+        assert_eq!(names_on_chosen_rows(&screen.ui_state(Language::English)), ["Radar"]);
     }
 
     #[test]
@@ -301,11 +314,11 @@ mod tests {
         turn_to(&mut screen, "Look");
         input(&mut screen, Input::Press(Button::Long));
         assert_eq!(settings.look(), Look::Minimal);
-        assert_eq!(current(&screen.ui_state().settings[3]), ["minimal"]);
+        assert_eq!(current(&screen.ui_state(Language::English).settings[3]), ["minimal"]);
         turn_to(&mut screen, "White on black");
         input(&mut screen, Input::Press(Button::Long));
         assert_eq!(settings.white_on_black(), WhiteOnBlack::AtNight);
-        assert_eq!(current(&screen.ui_state().settings[4]), ["night"]);
+        assert_eq!(current(&screen.ui_state(Language::English).settings[4]), ["night"]);
         assert_eq!(foreground.app(), AppId::SYSTEM);
     }
 
@@ -316,10 +329,10 @@ mod tests {
         input(&mut screen, Input::Press(Button::Long));
         input(&mut screen, Input::Turn(-35));
         assert_eq!(settings.backlight_brightness(), BacklightBrightness::tenths_of_percent(3), "seen at once");
-        assert_eq!(current(&screen.ui_state().settings[1]), ["[0.3%]"]);
-        assert_eq!(screen.ui_state().hint, BRIGHTNESS_HINT);
+        assert_eq!(current(&screen.ui_state(Language::English).settings[1]), ["[0.3%]"]);
+        assert_eq!(screen.ui_state(Language::English).hint, BRIGHTNESS_HINT.to(Language::English));
         input(&mut screen, Input::Press(Button::Long));
-        assert_eq!(current(&screen.ui_state().settings[1]), ["0.3%"]);
+        assert_eq!(current(&screen.ui_state(Language::English).settings[1]), ["0.3%"]);
 
         input(&mut screen, Input::Press(Button::Long));
         input(&mut screen, Input::Turn(200));
@@ -335,16 +348,16 @@ mod tests {
         let update = FirmwareUpdate::default();
         let mut screen = SystemScreen::new(foreground, Settings::load(Box::new(StubSettingsStore)), update.clone(), "2026.9.0", OFFERED.into());
         turn_to(&mut screen, "Update");
-        assert_eq!(current(&screen.ui_state().settings[5]), ["check"]);
+        assert_eq!(current(&screen.ui_state(Language::English).settings[6]), ["check"]);
         input(&mut screen, Input::Press(Button::Long));
-        assert_eq!(current(&screen.ui_state().settings[5]), ["checking"]);
+        assert_eq!(current(&screen.ui_state(Language::English).settings[6]), ["checking"]);
         Screen::left(&mut screen);
         assert_eq!(update.state(), UpdateState::Checking);
     }
 
     #[test]
     fn the_progress_of_an_update_moves_in_steps_of_ten() {
-        let label = |percent| update_label(&UpdateState::Installing { percent });
+        let label = |percent| update_label(&UpdateState::Installing { percent }, Language::English);
         assert_eq!([0, 9, 10, 57, 100].map(label), ["0%", "0%", "10%", "50%", "100%"]);
     }
 
@@ -359,27 +372,27 @@ mod tests {
 
     #[test]
     fn every_app_offered_is_listed_then_the_settings() {
-        let state = opened_from(WEATHER).0.ui_state();
+        let state = opened_from(WEATHER).0.ui_state(Language::English);
         assert_eq!(state.apps.iter().map(|app| app.title).collect::<Vec<_>>(), ["Alarm clock", "Weather", "Radar"]);
-        assert_eq!(state.settings.iter().map(|setting| setting.name).collect::<Vec<_>>(), ["Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Update"]);
+        assert_eq!(state.settings.iter().map(|setting| setting.name).collect::<Vec<_>>(), ["Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Language", "Update"]);
     }
 
     #[test]
     fn the_version_is_shown() {
-        assert_eq!(opened_from(WEATHER).0.ui_state().version, "2026.9.0");
+        assert_eq!(opened_from(WEATHER).0.ui_state(Language::English).version, "2026.9.0");
     }
 
     #[test]
     fn the_chosen_row_goes_through_the_apps_then_the_settings_and_wraps_around_both_ways() {
         let (mut screen, _, _) = opened_from(ALARM);
         let mut seen = Vec::new();
-        for _ in 0..9 {
+        for _ in 0..10 {
             input(&mut screen, Input::Turn(1));
-            seen.extend(names_on_chosen_rows(&screen.ui_state()));
+            seen.extend(names_on_chosen_rows(&screen.ui_state(Language::English)));
         }
-        assert_eq!(seen, ["Weather", "Radar", "Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Update", "Alarm clock"]);
+        assert_eq!(seen, ["Weather", "Radar", "Backlight", "Brightness", "Reading lamp", "Look", "White on black", "Language", "Update", "Alarm clock"]);
         input(&mut screen, Input::Turn(-1));
-        assert_eq!(names_on_chosen_rows(&screen.ui_state()), ["Update"]);
+        assert_eq!(names_on_chosen_rows(&screen.ui_state(Language::English)), ["Update"]);
     }
 
     #[test]
@@ -387,7 +400,7 @@ mod tests {
         let (mut screen, _, _) = opened_from(WEATHER);
         turn_to(&mut screen, "Reading lamp");
         input(&mut screen, Input::Press(Button::Long));
-        let state = screen.ui_state();
+        let state = screen.ui_state(Language::English);
         let labels = |setting: &SettingRow| setting.choices.iter().map(|choice| choice.label.clone()).collect::<Vec<_>>();
         let [backlight, brightness, lamp, look, ..] = &state.settings[..] else { panic!("{state:?}") };
         assert_eq!(labels(backlight), ["5 s", "10 s", "30 s", "always"]);
@@ -396,5 +409,28 @@ mod tests {
         assert_eq!(labels(lamp), ["off", "10%", "30%", "50%", "100%"]);
         assert_eq!(current(lamp), ["10%"]);
         assert_eq!(labels(look), ["full"]);
+    }
+
+    #[test]
+    fn choosing_the_language_changes_the_screen_at_once_and_names_each_in_itself() {
+        let (mut screen, _, settings) = opened_from(WEATHER);
+        turn_to(&mut screen, "Language");
+        assert_eq!(settings.language(), Language::English);
+        input(&mut screen, Input::Press(Button::Long));
+        assert_eq!(settings.language(), Language::Dutch);
+        let shown = screen.ui_state(settings.language()).describe().text();
+        assert!(shown.contains(&"title Systeem".to_owned()), "{shown:?}");
+        assert!(shown.contains(&"setting Schermlicht 10 s".to_owned()), "{shown:?}");
+        assert!(shown.contains(&"setting Taal Nederlands *".to_owned()), "{shown:?}");
+        input(&mut screen, Input::Press(Button::Long));
+        assert_eq!(settings.language(), Language::English);
+    }
+
+    #[test]
+    fn every_hint_fits_in_each_language() {
+        let across = crate::text::chars_across(382, &crate::text::HINT);
+        for hint in [HINT, BRIGHTNESS_HINT] {
+            assert!(Language::ALL.iter().all(|&language| hint.to(language).chars().count() <= across), "{hint:?}");
+        }
     }
 }

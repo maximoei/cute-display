@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::domain::apps::{AppId, AppService, Services};
+use ::domain::language::Translated;
 use ::domain::lighting::Level;
 use ::domain::time::LocalTime;
 use embedded_graphics::pixelcolor::BinaryColor;
@@ -30,7 +31,7 @@ use crate::infrastructure::update_player::SoundUpdatePlayer;
 pub const ID: AppId = AppId::new("alarm");
 
 pub const fn app<D: DrawTarget<Color = BinaryColor>>() -> Installable<D> {
-    Installable { id: ID, title: "Alarm clock", install: install::<D> }
+    Installable { id: ID, title: Translated { english: "Alarm clock", dutch: "Wekker" }, install: install::<D> }
 }
 
 fn install<D: DrawTarget<Color = BinaryColor>>(services: &dyn Services) -> InstalledApp<D> {

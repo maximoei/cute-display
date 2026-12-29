@@ -5,6 +5,8 @@ What changes from one release to the next, for people who own the clock.
 
 ## Unreleased
 
+- [System](docs/apps/system/README.md#settings): the screens can be in Dutch. They stay in
+  English until you change the language.
 - [System](docs/apps/system/README.md): the brightness of the backlight can be set, from
   0 (off) to 100 %, in steps of 0.1 % up to 2 %. It stays at 20 % until you change it.
 - [System](docs/apps/system/README.md): with the look set to minimal, the alarm clock

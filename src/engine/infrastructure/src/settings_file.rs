@@ -1,4 +1,5 @@
 use conf_text::ConfText;
+use domain::language::Language;
 use domain::settings::{BacklightBrightness, BacklightDuration, Look, ReadingLamp, SettingsRecord, SettingsStore, WhiteOnBlack};
 use hal::storage::FileStorage;
 
@@ -12,6 +13,7 @@ const BACKLIGHT_BRIGHTNESS: &str = "backlight_brightness";
 const READING_LAMP: &str = "reading_lamp";
 const LOOK: &str = "look";
 const WHITE_ON_BLACK: &str = "white_on_black";
+const LANGUAGE: &str = "language";
 
 const BACKLIGHT_VALUES: [(BacklightDuration, &str); 4] = [
     (BacklightDuration::FiveSeconds, "5s"),
@@ -31,6 +33,8 @@ const READING_LAMP_VALUES: [(ReadingLamp, &str); 5] = [
 const LOOK_VALUES: [(Look, &str); 2] = [(Look::Full, "full"), (Look::Minimal, "minimal")];
 
 const WHITE_ON_BLACK_VALUES: [(WhiteOnBlack, &str); 3] = [(WhiteOnBlack::Never, "never"), (WhiteOnBlack::AtNight, "at night"), (WhiteOnBlack::Always, "always")];
+
+const LANGUAGE_VALUES: [(Language, &str); 2] = [(Language::English, "english"), (Language::Dutch, "dutch")];
 
 pub struct SettingsFile<S> {
     storage: S,
@@ -91,6 +95,7 @@ fn encode(record: &SettingsRecord) -> String {
         (READING_LAMP, name_of(&READING_LAMP_VALUES, record.reading_lamp)),
         (LOOK, name_of(&LOOK_VALUES, record.look)),
         (WHITE_ON_BLACK, name_of(&WHITE_ON_BLACK_VALUES, record.white_on_black)),
+        (LANGUAGE, name_of(&LANGUAGE_VALUES, record.language)),
     ])
 }
 
@@ -102,6 +107,7 @@ fn decode(conf: &ConfText) -> SettingsRecord {
         reading_lamp: value_of(&READING_LAMP_VALUES, conf.get(READING_LAMP)).unwrap_or(defaults.reading_lamp),
         look: value_of(&LOOK_VALUES, conf.get(LOOK)).unwrap_or(defaults.look),
         white_on_black: value_of(&WHITE_ON_BLACK_VALUES, conf.get(WHITE_ON_BLACK)).unwrap_or(defaults.white_on_black),
+        language: value_of(&LANGUAGE_VALUES, conf.get(LANGUAGE)).unwrap_or(defaults.language),
     }
 }
 
@@ -122,6 +128,16 @@ mod tests {
                     assert_eq!(file.load(), Some(record));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_language_comes_back_as_it_was_saved() {
+        let mut file = SettingsFile::new(FakeFileStorage::default());
+        for (language, _) in LANGUAGE_VALUES {
+            let record = SettingsRecord { language, ..Default::default() };
+            file.save(&record);
+            assert_eq!(file.load(), Some(record));
         }
     }
 
@@ -166,7 +182,7 @@ mod tests {
 
     #[test]
     fn the_file_is_readable_by_a_person() {
-        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, backlight_brightness: BacklightBrightness::tenths_of_percent(3), reading_lamp: ReadingLamp::ThirtyPercent, look: Look::Minimal, white_on_black: WhiteOnBlack::AtNight });
-        assert_eq!(text, "backlight = 30s\nbacklight_brightness = 0.3%\nreading_lamp = 30%\nlook = minimal\nwhite_on_black = at night\n");
+        let text = encode(&SettingsRecord { backlight: BacklightDuration::ThirtySeconds, backlight_brightness: BacklightBrightness::tenths_of_percent(3), reading_lamp: ReadingLamp::ThirtyPercent, look: Look::Minimal, white_on_black: WhiteOnBlack::AtNight, language: Language::Dutch });
+        assert_eq!(text, "backlight = 30s\nbacklight_brightness = 0.3%\nreading_lamp = 30%\nlook = minimal\nwhite_on_black = at night\nlanguage = dutch\n");
     }
 }

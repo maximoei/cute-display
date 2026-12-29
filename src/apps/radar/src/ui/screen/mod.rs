@@ -3,6 +3,7 @@ mod drawing;
 mod ui_state;
 
 use domain::fetch::FetchStatus;
+use domain::language::{Language, Translated};
 use domain::place::GeoPoint;
 use ui::controls::{Button, Input};
 use ui::Screen;
@@ -13,7 +14,8 @@ use crate::domain::radar::{Aircraft, Airport, Altitude, Radar, RadarReport};
 use crate::ui::radar_view::short_registration;
 
 const NEAREST_LISTED: usize = 5;
-const HINTS: [&str; 2] = ["wheel: range", "long: update"];
+const HINTS: [Translated; 2] =
+    [Translated { english: "wheel: range", dutch: "wiel: bereik" }, Translated { english: "long: update", dutch: "lang: bijwerken" }];
 /// Required by adsb.fi's terms.
 const ATTRIBUTION: &str = "data: adsb.fi";
 
@@ -30,7 +32,7 @@ impl RadarScreen {
 impl Screen for RadarScreen {
     type UiState = RadarUiState;
 
-    fn ui_state(&self) -> RadarUiState {
+    fn ui_state(&self, language: Language) -> RadarUiState {
         let report = self.radar.report();
         let range_km = report.range.km();
         let (airports, aircraft, nearest) = match report.center {
@@ -40,19 +42,20 @@ impl Screen for RadarScreen {
                 (
                     report.airports.iter().filter(|a| in_range(a.point)).map(|airport| airport_mark(airport, center)).collect(),
                     within.iter().map(|aircraft| aircraft_mark(aircraft, center)).collect(),
-                    within.iter().take(NEAREST_LISTED).map(|aircraft| listed(aircraft, center)).collect(),
+                    within.iter().take(NEAREST_LISTED).map(|aircraft| listed(aircraft, center, language)).collect(),
                 )
             }
             None => (Vec::new(), Vec::new(), Vec::new()),
         };
         RadarUiState {
+            language,
             title: report.place.clone().unwrap_or_else(|| "Radar".into()),
             range_km,
             airports,
             aircraft,
             nearest,
-            trouble: trouble(&report),
-            hints: HINTS,
+            trouble: trouble(&report, language),
+            hints: HINTS.map(|hint| hint.to(language)),
             credit: ATTRIBUTION,
         }
     }
@@ -93,8 +96,8 @@ fn aircraft_mark(aircraft: &Aircraft, center: GeoPoint) -> AircraftMark {
     }
 }
 
-fn listed(aircraft: &Aircraft, center: GeoPoint) -> ListedAircraft {
-    ListedAircraft { identity: identity(aircraft), whereabouts: whereabouts(aircraft, aircraft.point.distance_km(center)) }
+fn listed(aircraft: &Aircraft, center: GeoPoint, language: Language) -> ListedAircraft {
+    ListedAircraft { identity: identity(aircraft), whereabouts: whereabouts(aircraft, aircraft.point.distance_km(center), language) }
 }
 
 /// Its two letters first, as on the radar, so that the line and the mark can be matched.
@@ -103,23 +106,27 @@ fn identity(aircraft: &Aircraft) -> String {
     format!("{letters:<2} {}", aircraft.callsign.as_deref().unwrap_or("?"))
 }
 
-fn whereabouts(aircraft: &Aircraft, distance_km: f64) -> String {
+fn whereabouts(aircraft: &Aircraft, distance_km: f64, language: Language) -> String {
     let altitude = match aircraft.altitude {
-        Some(Altitude::Ground) => "ground".to_owned(),
+        Some(Altitude::Ground) => language.pick("ground", "grond").to_owned(),
         Some(Altitude::Feet(feet)) => format!("{feet} ft"),
         None => "-".to_owned(),
     };
-    format!("   {altitude}  {}", distance(distance_km))
+    format!("   {altitude}  {}", distance(distance_km, language))
 }
 
-fn distance(km: f64) -> String {
-    if km < 10.0 { format!("{km:.1} km") } else { format!("{km:.0} km") }
+fn distance(km: f64, language: Language) -> String {
+    let number = if km < 10.0 { format!("{km:.1}") } else { format!("{km:.0}") };
+    match language {
+        Language::English => format!("{number} km"),
+        Language::Dutch => format!("{} km", number.replace('.', ",")),
+    }
 }
 
-fn trouble(report: &RadarReport) -> Option<String> {
+fn trouble(report: &RadarReport, language: Language) -> Option<String> {
     match &report.status {
-        FetchStatus::NeverFetched | FetchStatus::Updating if report.fetched_at.is_none() => Some("looking...".to_owned()),
-        FetchStatus::NoPlace => Some("no place: put general.conf".to_owned()),
+        FetchStatus::NeverFetched | FetchStatus::Updating if report.fetched_at.is_none() => Some(language.pick("looking...", "zoeken...").to_owned()),
+        FetchStatus::NoPlace => Some(language.pick("no place: put general.conf", "geen plaats: general.conf ontbreekt").to_owned()),
         FetchStatus::Failed(why) => Some(format!("offline: {why}")),
         _ => None,
     }
@@ -195,12 +202,12 @@ mod tests {
 
     #[test]
     fn an_aircraft_is_marked_where_it_is_from_the_place_with_its_letters() {
-        let state = screen_with(vec![plane(8.0, -3.0)]).ui_state();
+        let state = screen_with(vec![plane(8.0, -3.0)]).ui_state(Language::English);
         let [mark] = &state.aircraft[..] else { panic!("{:?}", state.aircraft) };
         let FromPlace { east_km, north_km } = mark.from_place;
         assert!((east_km - 8.0).abs() < 0.1 && (north_km + 3.0).abs() < 0.1, "{mark:?}");
         assert_eq!((mark.track_degrees, mark.label.as_deref()), (Some(45.0), Some("XA")));
-        assert_eq!(screen_with(vec![unnamed(plane(8.0, -3.0))]).ui_state().aircraft[0].label, None);
+        assert_eq!(screen_with(vec![unnamed(plane(8.0, -3.0))]).ui_state(Language::English).aircraft[0].label, None);
     }
 
     fn orly() -> Airport {
@@ -208,7 +215,7 @@ mod tests {
     }
 
     fn airports_shown(airports: Vec<Airport>) -> Vec<AirportMark> {
-        RadarScreen::new(radar_with_airports(vec![], airports)).ui_state().airports
+        RadarScreen::new(radar_with_airports(vec![], airports)).ui_state(Language::English).airports
     }
 
     #[test]
@@ -224,7 +231,7 @@ mod tests {
 
     #[test]
     fn an_aircraft_beyond_the_range_is_neither_on_the_scope_nor_listed() {
-        let state = screen_with(vec![plane(40.0, 0.0)]).ui_state();
+        let state = screen_with(vec![plane(40.0, 0.0)]).ui_state(Language::English);
         assert_eq!(state.range_km, 25);
         assert_eq!((state.aircraft.len(), state.nearest.len()), (0, 0));
     }
@@ -234,7 +241,7 @@ mod tests {
         let mut screen = screen_with(vec![]);
         let mut turn = |detents| {
             Screen::on_input(&mut screen, Input::Turn(detents));
-            screen.ui_state().range_km
+            screen.ui_state(Language::English).range_km
         };
         assert_eq!(turn(1), 50);
         assert_eq!(turn(10), 100);
@@ -253,17 +260,17 @@ mod tests {
 
     #[test]
     fn the_nearest_within_the_range_are_listed_by_their_letters_then_where_they_are() {
-        let state = screen_with(vec![plane(3.0, 0.0), plane(60.0, 0.0)]).ui_state();
+        let state = screen_with(vec![plane(3.0, 0.0), plane(60.0, 0.0)]).ui_state(Language::English);
         let listed: Vec<(&str, &str)> = state.nearest.iter().map(|a| (a.identity.as_str(), a.whereabouts.as_str())).collect();
         assert_eq!(listed, [("XA AFR1234", "   35000 ft  3.0 km")]);
-        assert_eq!(screen_with(vec![unnamed(plane(3.0, 0.0))]).ui_state().nearest[0].identity, "   ?");
+        assert_eq!(screen_with(vec![unnamed(plane(3.0, 0.0))]).ui_state(Language::English).nearest[0].identity, "   ?");
         let crowd: Vec<Aircraft> = (1..9).map(|n| plane(f64::from(n), 0.0)).collect();
-        assert_eq!(screen_with(crowd).ui_state().nearest.len(), NEAREST_LISTED);
+        assert_eq!(screen_with(crowd).ui_state(Language::English).nearest.len(), NEAREST_LISTED);
     }
 
     #[test]
     fn where_an_aircraft_is_says_its_altitude_and_its_distance() {
-        let whereabouts = |aircraft| screen_with(vec![aircraft]).ui_state().nearest[0].whereabouts.clone();
+        let whereabouts = |aircraft| screen_with(vec![aircraft]).ui_state(Language::English).nearest[0].whereabouts.clone();
         assert_eq!(whereabouts(Aircraft { altitude: Some(Altitude::Ground), ..plane(3.0, 0.0) }), "   ground  3.0 km");
         assert_eq!(whereabouts(Aircraft { altitude: None, ..plane(3.0, 0.0) }), "   -  3.0 km");
         assert_eq!(whereabouts(plane(12.4, 0.0)), "   35000 ft  12 km", "whole kilometres from 10 on");
@@ -281,10 +288,10 @@ mod tests {
     fn trouble_is_said_until_the_first_answer_and_when_offline() {
         let notre_dame = || Box::new(StubPlace::at(Place { name: "Notre-Dame".into(), point: NOTRE_DAME }));
         let radar = Radar::new(notre_dame(), Box::new(StubFailingAirTrafficSource), Box::new(StubAirportSource(vec![])), Foreground::new(crate::ID));
-        assert_eq!(RadarScreen::new(radar.clone()).ui_state().trouble.as_deref(), Some("looking..."));
+        assert_eq!(RadarScreen::new(radar.clone()).ui_state(Language::English).trouble.as_deref(), Some("looking..."));
         radar.refresh_if_due(Instant::now());
-        assert_eq!(RadarScreen::new(radar).ui_state().trouble.as_deref(), Some("offline: no Wi-Fi"));
-        assert_eq!(screen_with(vec![]).ui_state().trouble, None, "an answer, no trouble");
+        assert_eq!(RadarScreen::new(radar).ui_state(Language::English).trouble.as_deref(), Some("offline: no Wi-Fi"));
+        assert_eq!(screen_with(vec![]).ui_state(Language::English).trouble, None, "an answer, no trouble");
     }
 
     #[test]
@@ -296,8 +303,15 @@ mod tests {
             Foreground::new(crate::ID),
         );
         no_place.refresh_if_due(Instant::now());
-        let state = RadarScreen::new(no_place).ui_state();
+        let state = RadarScreen::new(no_place).ui_state(Language::English);
         assert_eq!(state.trouble.as_deref(), Some("no place: put general.conf"));
         assert_eq!((state.title.as_str(), state.aircraft.len(), state.nearest.len()), ("Radar", 0, 0));
+    }
+
+    #[test]
+    fn in_dutch_a_distance_has_a_comma() {
+        let state = screen_with(vec![plane(3.0, 0.0)]).ui_state(Language::Dutch);
+        assert_eq!(state.nearest[0].whereabouts, "   35000 ft  3,0 km");
+        assert_eq!(state.hints, ["wiel: bereik", "lang: bijwerken"]);
     }
 }

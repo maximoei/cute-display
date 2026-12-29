@@ -53,7 +53,7 @@ impl<D: DrawTarget<Color = BinaryColor>> Shell<D> {
         let mut description = Description::default();
         description.say("front", front.name());
         if let Some(hosted) = self.hosted(front) {
-            description = description.followed_by(hosted.screen.draw(target, area.offset(-MARGIN), self.settings.look()));
+            description = description.followed_by(hosted.screen.draw(target, area.offset(-MARGIN), self.settings.look(), self.settings.language()));
         }
         self.drawn = Some((front, version));
         description
@@ -112,6 +112,7 @@ mod tests {
     use std::rc::Rc;
 
     use domain::firmware_update::FirmwareUpdate;
+    use domain::language::{Language, Translated};
     use domain::settings::Look;
     use domain_testing::settings::StubSettingsStore;
     use hal::display::{Frame, HEIGHT, VISIBLE_WIDTH, WIDTH};
@@ -175,7 +176,7 @@ mod tests {
         fn on_input(&mut self, input: Input) {
             self.inputs.borrow_mut().push(input);
         }
-        fn ui_state(&self) -> StubText {
+        fn ui_state(&self, _: Language) -> StubText {
             StubText(self.text.borrow().clone())
         }
     }
@@ -209,7 +210,7 @@ mod tests {
 
     fn shell_with(foreground: &Foreground, settings: &Settings) -> (Shell<Frame>, StubScreen, StubScreen) {
         let (weather, radar) = (StubScreen::new(WEATHER), StubScreen::new(RADAR));
-        let offered = [&weather, &radar].map(|probe| OfferedApp { app: probe.app, title: probe.app.name() }).into();
+        let offered = [&weather, &radar].map(|probe| OfferedApp { app: probe.app, title: Translated::same_in_all(probe.app.name()) }).into();
         let screens: Vec<Hosted<Frame>> = vec![
             Hosted { app: WEATHER, screen: Box::new(weather.clone()) },
             Hosted { app: RADAR, screen: Box::new(radar.clone()) },
@@ -364,7 +365,7 @@ mod tests {
             *self.0.borrow()
         }
         fn on_input(&mut self, _: Input) {}
-        fn ui_state(&self) -> StubText {
+        fn ui_state(&self, _: Language) -> StubText {
             *self.0.borrow_mut() += 1;
             StubText(String::new())
         }

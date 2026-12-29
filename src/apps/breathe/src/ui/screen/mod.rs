@@ -4,6 +4,7 @@ mod ui_state;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use domain::language::Language;
 use ui::controls::{Button, Input};
 use ui::mark::Mark;
 use ui::Screen;
@@ -21,28 +22,28 @@ impl BreatheScreen {
         Self { breathing }
     }
 
-    fn page(&self) -> BreathePage {
+    fn page(&self, language: Language) -> BreathePage {
         let settings = self.breathing.settings();
         let rhythms = Rhythm::ALL.map(|rhythm| RhythmRow {
-            name: rhythm_name(rhythm),
-            steps: steps(rhythm),
+            name: rhythm_name(rhythm, language),
+            steps: steps(rhythm, language),
             mark: if rhythm == settings.rhythm { Mark::Chosen } else { Mark::Plain },
         });
         let (session, hint) = match self.breathing.state() {
-            BreathingState::Resting => (Session::Resting, "wheel: rhythm   yellow: start"),
+            BreathingState::Resting => (Session::Resting, language.pick("wheel: rhythm   yellow: start", "wiel: ritme   geel: start")),
             BreathingState::Breathing { since, .. } => {
-                (Session::Breathing { minutes: since.as_secs() / 60, volume: settings.volume }, "wheel: volume   yellow: stop")
+                (Session::Breathing { minutes: since.as_secs() / 60, volume: settings.volume }, language.pick("wheel: volume   yellow: stop", "wiel: volume   geel: stop"))
             }
         };
-        BreathePage { breath: one_breath(settings.rhythm), rhythms, session, hint }
+        BreathePage { language, breath: one_breath(settings.rhythm), rhythms, session, hint }
     }
 }
 
 impl Screen for BreatheScreen {
     type UiState = BreathePage;
 
-    fn ui_state(&self) -> BreathePage {
-        self.page()
+    fn ui_state(&self, language: Language) -> BreathePage {
+        self.page(language)
     }
 
     /// Once a minute: the lights follow each breath, not the screen.
@@ -74,23 +75,23 @@ fn one_breath(rhythm: Rhythm) -> Vec<Fullness> {
     (0..=BREATH_POINTS).map(|n| rhythm.fullness_at(rhythm.cycle() * n / BREATH_POINTS)).collect()
 }
 
-fn rhythm_name(rhythm: Rhythm) -> &'static str {
+fn rhythm_name(rhythm: Rhythm, language: Language) -> &'static str {
     match rhythm {
-        Rhythm::Coherence => "Coherence",
+        Rhythm::Coherence => language.pick("Coherence", "Coherentie"),
         Rhythm::FourSevenEight => "4-7-8",
-        Rhythm::Square => "Square",
+        Rhythm::Square => language.pick("Square", "Vierkant"),
     }
 }
 
-fn steps(rhythm: Rhythm) -> String {
+fn steps(rhythm: Rhythm, language: Language) -> String {
     let named: Vec<String> = rhythm
         .steps()
         .into_iter()
         .map(|(step, seconds)| {
             let name = match step {
                 Step::BreatheIn => "in",
-                Step::HoldIn | Step::HoldOut => "hold",
-                Step::BreatheOut => "out",
+                Step::HoldIn | Step::HoldOut => language.pick("hold", "vast"),
+                Step::BreatheOut => language.pick("out", "uit"),
             };
             format!("{name} {seconds}")
         })
@@ -152,7 +153,7 @@ mod tests {
         }
 
         fn chosen(&self) -> &'static str {
-            let chosen: Vec<&'static str> = self.screen.ui_state().rhythms.iter().filter(|row| row.mark == Mark::Chosen).map(|row| row.name).collect();
+            let chosen: Vec<&'static str> = self.screen.ui_state(Language::English).rhythms.iter().filter(|row| row.mark == Mark::Chosen).map(|row| row.name).collect();
             let [name] = chosen[..] else { panic!("rhythms chosen: {chosen:?}") };
             name
         }
@@ -161,7 +162,7 @@ mod tests {
     #[test]
     fn resting_the_wheel_chooses_the_rhythm_and_yellow_starts() {
         let mut bench = Bench::new();
-        assert_eq!((bench.chosen(), bench.screen.ui_state().hint), ("Coherence", "wheel: rhythm   yellow: start"));
+        assert_eq!((bench.chosen(), bench.screen.ui_state(Language::English).hint), ("Coherence", "wheel: rhythm   yellow: start"));
         bench.input(Input::Turn(2));
         assert_eq!(bench.chosen(), "Square");
         bench.input(Input::Press(Button::Long));
@@ -175,13 +176,13 @@ mod tests {
         let mut bench = Bench::new();
         bench.input(Input::Press(Button::Yellow));
         bench.input(Input::Turn(1));
-        assert_eq!((bench.chosen(), bench.screen.ui_state().session), ("Coherence", Session::Breathing { minutes: 0, volume: Volume::percent(35) }));
-        assert_eq!(bench.screen.ui_state().hint, "wheel: volume   yellow: stop");
+        assert_eq!((bench.chosen(), bench.screen.ui_state(Language::English).session), ("Coherence", Session::Breathing { minutes: 0, volume: Volume::percent(35) }));
+        assert_eq!(bench.screen.ui_state(Language::English).hint, "wheel: volume   yellow: stop");
         bench.input(Input::Press(Button::Long));
         bench.input(Input::HoldYellowAndLong);
         assert!(matches!(bench.breathing.state(), BreathingState::Breathing { .. }));
         bench.input(Input::Press(Button::Yellow));
-        assert_eq!((bench.breathing.state(), bench.screen.ui_state().session), (BreathingState::Resting, Session::Resting));
+        assert_eq!((bench.breathing.state(), bench.screen.ui_state(Language::English).session), (BreathingState::Resting, Session::Resting));
         assert!(!*bench.breath.0.lock().unwrap());
     }
 
@@ -190,22 +191,22 @@ mod tests {
         let mut bench = Bench::new();
         bench.input(Input::Press(Button::Yellow));
         let version = Screen::version(&bench.screen);
-        assert_eq!(bench.screen.ui_state().session.status(), "Breathing");
+        assert_eq!(bench.screen.ui_state(Language::English).session.status(Language::English), "Breathing");
         bench.after(Duration::from_secs(59));
         assert_eq!(Screen::version(&bench.screen), version);
         bench.after(Duration::from_secs(3 * 60 + 5));
         assert_ne!(Screen::version(&bench.screen), version);
-        assert_eq!(bench.screen.ui_state().session.status(), "Breathing for 3 min");
+        assert_eq!(bench.screen.ui_state(Language::English).session.status(Language::English), "Breathing for 3 min");
     }
 
     #[test]
     fn the_breath_drawn_is_the_chosen_rhythms_full_while_held() {
         let mut bench = Bench::new();
-        let coherence = bench.screen.ui_state().breath;
+        let coherence = bench.screen.ui_state(Language::English).breath;
         let halfway = (BREATH_POINTS / 2) as usize;
         assert_eq!((coherence.first(), coherence.get(halfway), coherence.last()), (Some(&Fullness::EMPTY), Some(&Fullness::FULL), Some(&Fullness::EMPTY)));
         bench.input(Input::Turn(1));
-        let four_seven_eight = bench.screen.ui_state().breath;
+        let four_seven_eight = bench.screen.ui_state(Language::English).breath;
         let full = four_seven_eight.iter().filter(|&&fullness| fullness == Fullness::FULL).count() as u64;
         let (cycle, held) = (Rhythm::FourSevenEight.cycle().as_secs(), 7);
         assert!(full * cycle >= held * u64::from(BREATH_POINTS), "held {held} of {cycle} seconds, full {full} of {BREATH_POINTS} points");
@@ -213,7 +214,13 @@ mod tests {
 
     #[test]
     fn each_rhythm_says_its_steps_in_seconds() {
-        let said: Vec<String> = Rhythm::ALL.into_iter().map(steps).collect();
+        let said: Vec<String> = Rhythm::ALL.into_iter().map(|rhythm| steps(rhythm, Language::English)).collect();
         assert_eq!(said, ["in 5, out 5 s", "in 4, hold 7, out 8 s", "in 4, hold 4, out 4, hold 4 s"]);
+    }
+
+    #[test]
+    fn in_dutch_the_rhythms_and_their_steps_are_in_dutch() {
+        assert_eq!(steps(Rhythm::FourSevenEight, Language::Dutch), "in 4, vast 7, uit 8 s");
+        assert_eq!(Rhythm::ALL.map(|rhythm| rhythm_name(rhythm, Language::Dutch)), ["Coherentie", "4-7-8", "Vierkant"]);
     }
 }

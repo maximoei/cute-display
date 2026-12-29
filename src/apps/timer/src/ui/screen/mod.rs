@@ -5,6 +5,7 @@ mod ui_state;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
+use domain::language::Language;
 use ui::controls::{Button, Input};
 use ui::mark::Mark;
 use ui::Screen;
@@ -22,20 +23,20 @@ impl TimerScreen {
         Self { timer }
     }
 
-    fn page(&self) -> TimerPage {
+    fn page(&self, language: Language) -> TimerPage {
         let settings = self.timer.settings();
-        let modes = Mode::ALL.map(|mode| ModeTab { name: mode_name(mode), mark: if mode == settings.mode { Mark::Chosen } else { Mark::Plain } });
+        let modes = Mode::ALL.map(|mode| ModeTab { name: mode_name(mode, language), mark: if mode == settings.mode { Mark::Chosen } else { Mark::Plain } });
         let (count, status, hint) = match self.timer.state() {
             TimerState::Set => (
                 Count::Minutes(settings.length_of(settings.mode).as_minutes()),
-                ready(settings.mode),
-                "wheel: minutes   yellow: start   long: mode",
+                ready(settings.mode, language),
+                language.pick("wheel: minutes   yellow: start   long: mode", "wiel: minuten   geel: start   lang: soort"),
             ),
-            TimerState::Counting { stretch: Stretch::Nap, left } => (count_of(left), counting(Stretch::Nap), "yellow: stop"),
-            TimerState::Counting { stretch, left } => (count_of(left), counting(stretch), "yellow: pause   long: stop"),
-            TimerState::Paused { stretch, left } => (count_of(left), format!("Paused: {}", counting(stretch)), "yellow: go on   long: stop"),
-            TimerState::Ringing { after: Stretch::Nap } => (Count::Seconds(0), "Time to wake up".into(), "yellow: stop"),
-            TimerState::Ringing { .. } => (Count::Seconds(0), "Time is up".into(), "yellow: stop"),
+            TimerState::Counting { stretch: Stretch::Nap, left } => (count_of(left), counting(Stretch::Nap, language), language.pick("yellow: stop", "geel: stop")),
+            TimerState::Counting { stretch, left } => (count_of(left), counting(stretch, language), language.pick("yellow: pause   long: stop", "geel: pauze   lang: stop")),
+            TimerState::Paused { stretch, left } => (count_of(left), format!("{}: {}", language.pick("Paused", "Gepauzeerd"), counting(stretch, language)), language.pick("yellow: go on   long: stop", "geel: verder   lang: stop")),
+            TimerState::Ringing { after: Stretch::Nap } => (Count::Seconds(0), language.pick("Time to wake up", "Tijd om wakker te worden").into(), language.pick("yellow: stop", "geel: stop")),
+            TimerState::Ringing { .. } => (Count::Seconds(0), language.pick("Time is up", "De tijd is om").into(), language.pick("yellow: stop", "geel: stop")),
         };
         TimerPage { modes, count, status, hint }
     }
@@ -60,13 +61,13 @@ impl TimerScreen {
 impl Screen for TimerScreen {
     type UiState = TimerPage;
 
-    fn ui_state(&self) -> TimerPage {
-        self.page()
+    fn ui_state(&self, language: Language) -> TimerPage {
+        self.page(language)
     }
 
     fn version(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        (self.timer.revision(), self.page().count).hash(&mut hasher);
+        (self.timer.revision(), self.page(Language::English).count).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -75,29 +76,39 @@ impl Screen for TimerScreen {
     }
 }
 
-fn mode_name(mode: Mode) -> &'static str {
+fn mode_name(mode: Mode, language: Language) -> &'static str {
     match mode {
         Mode::Countdown => "Timer",
         Mode::Pomodoro => "Pomodoro",
-        Mode::Nap => "Nap",
+        Mode::Nap => language.pick("Nap", "Dutje"),
     }
 }
 
-fn ready(mode: Mode) -> String {
+fn ready(mode: Mode, language: Language) -> String {
     match mode {
-        Mode::Countdown => "Rings once it is over".into(),
-        Mode::Pomodoro => format!("Work, then {} min of rest; {ROUNDS} rounds", SHORT_BREAK.as_minutes()),
-        Mode::Nap => "Lights out, then the light rises".into(),
+        Mode::Countdown => language.pick("Rings once it is over", "Gaat af als de tijd om is").into(),
+        Mode::Pomodoro => match language {
+            Language::English => format!("Work, then {} min of rest; {ROUNDS} rounds", SHORT_BREAK.as_minutes()),
+            Language::Dutch => format!("Werk, dan {} min rust; {ROUNDS} rondes", SHORT_BREAK.as_minutes()),
+        },
+        Mode::Nap => language.pick("Lights out, then the light rises", "Licht uit, daarna gaat het aan").into(),
     }
 }
 
-fn counting(stretch: Stretch) -> String {
+fn counting(stretch: Stretch, language: Language) -> String {
     match stretch {
-        Stretch::Countdown => "Counting down".into(),
-        Stretch::Work { round } => format!("Work, round {round} of {ROUNDS}"),
-        Stretch::Break { round } => format!("Break, round {round} of {ROUNDS}"),
-        Stretch::LongBreak => "Long break".into(),
-        Stretch::Nap => "Napping".into(),
+        Stretch::Countdown => language.pick("Counting down", "Telt af").into(),
+        Stretch::Work { round } => format!("{}, {}", language.pick("Work", "Werk"), round_of(round, language)),
+        Stretch::Break { round } => format!("{}, {}", language.pick("Break", "Pauze"), round_of(round, language)),
+        Stretch::LongBreak => language.pick("Long break", "Lange pauze").into(),
+        Stretch::Nap => language.pick("Napping", "Dutje bezig").into(),
+    }
+}
+
+fn round_of(round: u8, language: Language) -> String {
+    match language {
+        Language::English => format!("round {round} of {ROUNDS}"),
+        Language::Dutch => format!("ronde {round} van {ROUNDS}"),
     }
 }
 
@@ -169,7 +180,7 @@ mod tests {
         }
 
         fn chosen_mode(&self) -> &'static str {
-            let page = self.screen.ui_state();
+            let page = self.screen.ui_state(Language::English);
             let chosen: Vec<&'static str> = page.modes.iter().filter(|tab| tab.mark == Mark::Chosen).map(|tab| tab.name).collect();
             let [mode] = chosen[..] else { panic!("modes chosen: {chosen:?}") };
             mode
@@ -179,28 +190,28 @@ mod tests {
     #[test]
     fn set_the_wheel_turns_the_minutes_and_the_long_button_the_mode() {
         let mut bench = Bench::new();
-        assert_eq!((bench.chosen_mode(), bench.screen.ui_state().count), ("Timer", Count::Minutes(10)));
+        assert_eq!((bench.chosen_mode(), bench.screen.ui_state(Language::English).count), ("Timer", Count::Minutes(10)));
         bench.input(Input::Turn(-2));
-        assert_eq!(bench.screen.ui_state().count, Count::Minutes(8));
+        assert_eq!(bench.screen.ui_state(Language::English).count, Count::Minutes(8));
         bench.press(Button::Long);
-        assert_eq!((bench.chosen_mode(), bench.screen.ui_state().count), ("Pomodoro", Count::Minutes(25)));
-        assert_eq!(bench.screen.ui_state().status, "Work, then 5 min of rest; 4 rounds");
+        assert_eq!((bench.chosen_mode(), bench.screen.ui_state(Language::English).count), ("Pomodoro", Count::Minutes(25)));
+        assert_eq!(bench.screen.ui_state(Language::English).status, "Work, then 5 min of rest; 4 rounds");
         bench.press(Button::Long);
         bench.press(Button::Long);
-        assert_eq!((bench.chosen_mode(), bench.screen.ui_state().count), ("Timer", Count::Minutes(8)));
+        assert_eq!((bench.chosen_mode(), bench.screen.ui_state(Language::English).count), ("Timer", Count::Minutes(8)));
     }
 
     #[test]
     fn yellow_starts_pauses_and_goes_on_and_long_stops() {
         let mut bench = Bench::new();
         bench.press(Button::Yellow);
-        assert_eq!(bench.screen.ui_state().hint, "yellow: pause   long: stop");
+        assert_eq!(bench.screen.ui_state(Language::English).hint, "yellow: pause   long: stop");
         bench.input(Input::Turn(5));
         bench.press(Button::Yellow);
-        assert_eq!(bench.screen.ui_state().status, "Paused: Counting down");
-        assert_eq!(bench.screen.ui_state().hint, "yellow: go on   long: stop");
+        assert_eq!(bench.screen.ui_state(Language::English).status, "Paused: Counting down");
+        assert_eq!(bench.screen.ui_state(Language::English).hint, "yellow: go on   long: stop");
         bench.press(Button::Yellow);
-        assert_eq!(bench.screen.ui_state().count, Count::Minutes(10), "the wheel changed nothing");
+        assert_eq!(bench.screen.ui_state(Language::English).count, Count::Minutes(10), "the wheel changed nothing");
         bench.press(Button::Long);
         assert_eq!(bench.timer.state(), TimerState::Set);
     }
@@ -212,14 +223,14 @@ mod tests {
         let version = Screen::version(&bench.screen);
         bench.after(Duration::from_secs(30));
         assert_eq!(Screen::version(&bench.screen), version);
-        assert_eq!(bench.screen.ui_state().count, Count::Minutes(10));
+        assert_eq!(bench.screen.ui_state(Language::English).count, Count::Minutes(10));
         bench.after(Duration::from_secs(61));
         assert_ne!(Screen::version(&bench.screen), version);
-        assert_eq!(bench.screen.ui_state().count, Count::Minutes(9));
+        assert_eq!(bench.screen.ui_state(Language::English).count, Count::Minutes(9));
         bench.after(Duration::from_secs(540));
-        assert_eq!(bench.screen.ui_state().count, Count::Seconds(60));
+        assert_eq!(bench.screen.ui_state(Language::English).count, Count::Seconds(60));
         bench.after(Duration::from_millis(581_500));
-        assert_eq!(bench.screen.ui_state().count, Count::Seconds(19));
+        assert_eq!(bench.screen.ui_state(Language::English).count, Count::Seconds(19));
     }
 
     #[test]
@@ -228,7 +239,7 @@ mod tests {
             let mut bench = Bench::new();
             bench.press(Button::Yellow);
             bench.after(Duration::from_secs(600));
-            assert_eq!(bench.screen.ui_state().status, "Time is up");
+            assert_eq!(bench.screen.ui_state(Language::English).status, "Time is up");
             assert!(*bench.ringer.0.lock().unwrap());
             bench.press(button);
             assert_eq!(bench.timer.state(), TimerState::Set);
@@ -242,7 +253,7 @@ mod tests {
         bench.press(Button::Long);
         bench.press(Button::Long);
         bench.press(Button::Yellow);
-        assert_eq!((bench.screen.ui_state().status.as_str(), bench.screen.ui_state().hint), ("Napping", "yellow: stop"));
+        assert_eq!((bench.screen.ui_state(Language::English).status.as_str(), bench.screen.ui_state(Language::English).hint), ("Napping", "yellow: stop"));
         bench.press(Button::Long);
         bench.input(Input::HoldYellowAndLong);
         assert!(matches!(bench.timer.state(), TimerState::Counting { stretch: Stretch::Nap, .. }));
@@ -257,7 +268,7 @@ mod tests {
         bench.press(Button::Long);
         bench.press(Button::Yellow);
         bench.after(Duration::from_secs(20 * 60));
-        assert_eq!((bench.screen.ui_state().count, bench.screen.ui_state().status.as_str()), (Count::Seconds(0), "Time to wake up"));
+        assert_eq!((bench.screen.ui_state(Language::English).count, bench.screen.ui_state(Language::English).status.as_str()), (Count::Seconds(0), "Time to wake up"));
     }
 
     #[test]
@@ -265,8 +276,18 @@ mod tests {
         let mut bench = Bench::new();
         bench.press(Button::Long);
         bench.press(Button::Yellow);
-        assert_eq!(bench.screen.ui_state().status, "Work, round 1 of 4");
+        assert_eq!(bench.screen.ui_state(Language::English).status, "Work, round 1 of 4");
         bench.after(Duration::from_secs(25 * 60));
-        assert_eq!((bench.screen.ui_state().status.as_str(), bench.screen.ui_state().count), ("Break, round 1 of 4", Count::Minutes(5)));
+        assert_eq!((bench.screen.ui_state(Language::English).status.as_str(), bench.screen.ui_state(Language::English).count), ("Break, round 1 of 4", Count::Minutes(5)));
+    }
+
+    #[test]
+    fn in_dutch_the_modes_and_the_rounds_are_in_dutch() {
+        let mut bench = Bench::new();
+        assert_eq!(bench.screen.ui_state(Language::Dutch).modes.map(|tab| tab.name), ["Timer", "Pomodoro", "Dutje"]);
+        bench.press(Button::Long);
+        bench.press(Button::Yellow);
+        bench.after(Duration::from_secs(1));
+        assert_eq!(bench.screen.ui_state(Language::Dutch).status, "Werk, ronde 1 van 4");
     }
 }

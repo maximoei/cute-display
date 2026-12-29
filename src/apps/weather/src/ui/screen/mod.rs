@@ -4,6 +4,7 @@ mod ui_state;
 
 use domain::clock::Clock;
 use domain::fetch::FetchStatus;
+use domain::language::{Language, Translated};
 use domain::time::TimeOfDay;
 use forecast::day_weather;
 use forecast::units::{percent, pressure, temperature, wind_speed};
@@ -15,7 +16,7 @@ use ui::Screen;
 pub use ui_state::{HourColumn, ShownPage, TodayPage, WeatherUiState, WeekDay};
 
 const HOURS: usize = 12;
-const NO_FORECAST: &str = "No forecast yet";
+const NO_FORECAST: Translated = Translated { english: "No forecast yet", dutch: "Nog geen verwachting" };
 /// Below this chance of rain, an hour shows no percentage.
 const LIKELY_RAIN: u8 = 10;
 
@@ -36,17 +37,17 @@ impl WeatherScreen {
         Self { weather, clock, page: Page::Today }
     }
 
-    fn today_page(&self, forecast: &Forecast) -> TodayPage {
+    fn today_page(&self, forecast: &Forecast, language: Language) -> TodayPage {
         let now = &forecast.today;
         let day = self.today(forecast);
         TodayPage {
             sky: now.sky,
             temperature: now.now,
             feels_like: now.feels_like,
-            day: day.map(day_line),
+            day: day.map(|day| day_line(day, language)),
             humidity: percent(now.humidity),
             pressure: pressure(now.pressure),
-            wind: wind_speed(now.wind.speed),
+            wind: wind_speed(now.wind.speed, language),
             wind_from: (now.wind.speed.0 > 0).then_some(now.wind.from),
             sun: day.and_then(|day| Some(format!("{}-{}", clock_time(day.sunrise?), clock_time(day.sunset?)))).unwrap_or_else(|| "-".into()),
             hours: self.coming_hours(forecast).into_iter().map(hour_column).collect(),
@@ -68,17 +69,18 @@ impl WeatherScreen {
 impl Screen for WeatherScreen {
     type UiState = WeatherUiState;
 
-    fn ui_state(&self) -> WeatherUiState {
+    fn ui_state(&self, language: Language) -> WeatherUiState {
         let report = self.weather.report();
         let forecast = report.forecast.as_ref();
         let page = match self.page {
-            Page::Today => ShownPage::Today(forecast.map(|forecast| Box::new(self.today_page(forecast)))),
-            Page::Week => ShownPage::Week(forecast.map(week)),
+            Page::Today => ShownPage::Today(forecast.map(|forecast| Box::new(self.today_page(forecast, language)))),
+            Page::Week => ShownPage::Week(forecast.map(|forecast| week(forecast, language))),
         };
         WeatherUiState {
-            title: report.place.clone().unwrap_or_else(|| "Weather".into()),
+            language,
+            title: report.place.clone().unwrap_or_else(|| language.pick("Weather", "Weer").into()),
             page,
-            status: status_line(&report, &self.clock),
+            status: status_line(&report, &self.clock, language),
         }
     }
 
@@ -109,22 +111,22 @@ fn hour_column(hour: &HourForecast) -> HourColumn {
     }
 }
 
-fn week(forecast: &Forecast) -> Vec<WeekDay> {
+fn week(forecast: &Forecast, language: Language) -> Vec<WeekDay> {
     (0..)
         .zip(&forecast.week)
         .map(|(n, day)| WeekDay {
-            name: if n == 0 { "Today" } else { calendar_names::short_weekday(day.date.weekday()) },
+            name: if n == 0 { language.pick("Today", "Vandaag") } else { calendar_names::short_weekday(day.date.weekday(), language) },
             sky: day.sky,
             range: format!("{:>4} / {}", temperature(day.low), temperature(day.high)),
-            rain: day.rain_chance.map(|rain| format!("rain {:>4}", percent(rain))),
+            rain: day.rain_chance.map(|rain| format!("{} {:>4}", language.pick("rain", "regen"), percent(rain))),
         })
         .collect()
 }
 
-fn day_line(day: &DayForecast) -> String {
+fn day_line(day: &DayForecast, language: Language) -> String {
     let range = day_weather::range(day);
     match day.rain_chance {
-        Some(rain) => format!("{range}   rain {}", percent(rain)),
+        Some(rain) => format!("{range}   {} {}", language.pick("rain", "regen"), percent(rain)),
         None => range,
     }
 }
@@ -138,15 +140,18 @@ fn minutes_since(report: &WeatherReport, clock: &Clock) -> Option<u64> {
     Some(now.saturating_duration_since(fetched).as_secs() / 60)
 }
 
-fn status_line(report: &WeatherReport, clock: &Clock) -> String {
+fn status_line(report: &WeatherReport, clock: &Clock, language: Language) -> String {
     match &report.status {
-        FetchStatus::NeverFetched => "waiting for the first update".into(),
-        FetchStatus::Updating => "updating...".into(),
+        FetchStatus::NeverFetched => language.pick("waiting for the first update", "wacht op de eerste update").into(),
+        FetchStatus::Updating => language.pick("updating...", "bijwerken...").into(),
         FetchStatus::UpToDate => match minutes_since(report, clock) {
-            Some(0) | None => "updated just now   long: update   wheel: today/week".into(),
-            Some(minutes) => format!("updated {minutes} min ago   long: update   wheel: today/week"),
+            Some(0) | None => language.pick("updated just now   long: update   wheel: today/week", "zojuist bijgewerkt   lang: bijwerken   wiel: vandaag/week").into(),
+            Some(minutes) => match language {
+                Language::English => format!("updated {minutes} min ago   long: update   wheel: today/week"),
+                Language::Dutch => format!("bijgewerkt: {minutes} min geleden   lang: nu   wiel: vandaag/week"),
+            },
         },
-        FetchStatus::NoPlace => "no place: put general.conf".into(),
+        FetchStatus::NoPlace => language.pick("no place: put general.conf", "geen plaats: general.conf ontbreekt").into(),
         FetchStatus::Failed(why) => format!("offline: {why}"),
     }
 }
@@ -164,6 +169,7 @@ mod tests {
     use domain_testing::time::FakeTimeKeeper;
     use domain::place::CompassPoint;
     use forecast::{Degrees, ForecastSource, Hectopascals, KilometresPerHour, Millimetres, Percent, Sky, Today, Wind};
+    use ui::Describe;
 
     use super::*;
 
@@ -234,9 +240,9 @@ mod tests {
         weather.refresh_if_due(fetched_at);
         let clock = clock_at(Some(17));
         clock.tick(fetched_at + Duration::from_secs(12 * 60 + 30));
-        assert!(WeatherScreen::new(weather.clone(), clock).ui_state().status.starts_with("updated 12 min ago"));
+        assert!(WeatherScreen::new(weather.clone(), clock).ui_state(Language::English).status.starts_with("updated 12 min ago"));
         let untold = FakeTimeKeeper::default().offline_clock();
-        assert!(WeatherScreen::new(weather, untold).ui_state().status.starts_with("updated just now"));
+        assert!(WeatherScreen::new(weather, untold).ui_state(Language::English).status.starts_with("updated just now"));
     }
 
     fn fetched() -> Weather {
@@ -246,7 +252,7 @@ mod tests {
     }
 
     fn today_page(screen: &WeatherScreen) -> TodayPage {
-        match screen.ui_state().page {
+        match screen.ui_state(Language::English).page {
             ShownPage::Today(Some(page)) => *page,
             page => panic!("not today's forecast: {page:?}"),
         }
@@ -259,7 +265,7 @@ mod tests {
     #[test]
     fn the_wheel_turns_to_the_week_and_back_to_today() {
         let mut screen = WeatherScreen::new(fetched(), clock_at(Some(18)));
-        let page = |screen: &WeatherScreen| screen.ui_state().page;
+        let page = |screen: &WeatherScreen| screen.ui_state(Language::English).page;
         assert!(matches!(page(&screen), ShownPage::Today(Some(_))));
         input(&mut screen, Input::Turn(1));
         assert!(matches!(page(&screen), ShownPage::Week(Some(_))));
@@ -290,9 +296,9 @@ mod tests {
     #[test]
     fn a_day_says_its_range_and_its_rain() {
         let mut day = sample().week[3].clone();
-        assert_eq!(day_line(&day), "-12° / 21°   rain 45%");
+        assert_eq!(day_line(&day, Language::English), "-12° / 21°   rain 45%");
         day.rain_chance = None;
-        assert_eq!(day_line(&day), "-12° / 21°");
+        assert_eq!(day_line(&day, Language::English), "-12° / 21°");
     }
 
     #[test]
@@ -318,10 +324,10 @@ mod tests {
     #[test]
     fn before_any_forecast_either_page_says_there_is_none_yet() {
         let mut screen = WeatherScreen::new(weather(vec![]), clock_at(None));
-        let state = screen.ui_state();
+        let state = screen.ui_state(Language::English);
         assert_eq!((state.title.as_str(), state.page, state.status.as_str()), ("Weather", ShownPage::Today(None), "waiting for the first update"));
         input(&mut screen, Input::Turn(1));
-        assert_eq!(screen.ui_state().page, ShownPage::Week(None));
+        assert_eq!(screen.ui_state(Language::English).page, ShownPage::Week(None));
     }
 
     #[test]
@@ -351,7 +357,7 @@ mod tests {
     fn the_week_names_its_days_from_today() {
         let mut screen = WeatherScreen::new(fetched(), clock_at(Some(17)));
         input(&mut screen, Input::Turn(1));
-        let ShownPage::Week(Some(days)) = screen.ui_state().page else { panic!("not the week") };
+        let ShownPage::Week(Some(days)) = screen.ui_state(Language::English).page else { panic!("not the week") };
         let names: Vec<&str> = days.iter().map(|day| day.name).collect();
         assert_eq!(names, ["Today", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"]);
         assert_eq!((days[3].range.as_str(), days[3].rain.as_deref()), ("-12° / 21°", Some("rain  45%")));
@@ -363,7 +369,32 @@ mod tests {
         weather.refresh_if_due(Instant::now());
         weather.request_refresh();
         weather.refresh_if_due(Instant::now());
-        let status = WeatherScreen::new(weather, clock_at(Some(17))).ui_state().status;
+        let status = WeatherScreen::new(weather, clock_at(Some(17))).ui_state(Language::English).status;
         assert_eq!(status, "offline: no Wi-Fi: put wifi.conf");
+    }
+
+    #[test]
+    fn in_dutch_both_pages_are_in_dutch() {
+        let mut screen = WeatherScreen::new(fetched(), clock_at(Some(17)));
+        let today = screen.ui_state(Language::Dutch).describe().text();
+        assert!(today.contains(&"now Bewolkt -12°".to_owned()), "{today:?}");
+        assert!(today.contains(&"status zojuist bijgewerkt lang: bijwerken wiel: vandaag/week".to_owned()), "{today:?}");
+        input(&mut screen, Input::Turn(1));
+        let week = screen.ui_state(Language::Dutch).describe().text();
+        assert!(week.contains(&"day Vandaag Bewolkt -12° / 21° regen 0%".to_owned()), "{week:?}");
+        assert!(week.contains(&"day Za Regen -12° / 21° regen 15%".to_owned()), "{week:?}");
+    }
+
+    #[test]
+    fn the_status_fits_in_each_language() {
+        let weather = fetched();
+        let fetched_at = weather.report().fetched_at.unwrap();
+        let clock = clock_at(Some(17));
+        clock.tick(fetched_at + Duration::from_secs(59 * 60));
+        let across = ui::text::chars_across(382, &ui::text::HINT);
+        for language in Language::ALL {
+            let status = status_line(&weather.report(), &clock, language);
+            assert!(status.chars().count() <= across, "{status}");
+        }
     }
 }

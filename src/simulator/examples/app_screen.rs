@@ -1,6 +1,6 @@
 //! Writes one screen of the app as a raw frame:
 //!
-//!   cargo run -p simulator --example app_screen -- out.fb <screen>
+//!   cargo run -p simulator --example app_screen -- out.fb <screen> [dutch]
 //!
 //! The screens are the ones that `main` names. Any other name gives the system app's screen.
 
@@ -351,6 +351,9 @@ fn main() -> std::io::Result<()> {
         _ => foreground.open_system(),
     }
 
+    if args.get(3).is_some_and(|language| language == "dutch") {
+        settings.choose_next_language();
+    }
     let mut frame = Frame::blank();
     shell.draw(&mut frame, Rectangle::new(Point::zero(), Size::new(VISIBLE_WIDTH.into(), HEIGHT.into())));
     std::fs::write(out, frame.as_bytes())

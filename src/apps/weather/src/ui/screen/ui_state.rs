@@ -1,8 +1,10 @@
+use domain::language::Language;
 use domain::place::CompassPoint;
 use forecast::{Degrees, Millimetres, Sky};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WeatherUiState {
+    pub language: Language,
     pub title: String,
     pub page: ShownPage,
     pub status: String,

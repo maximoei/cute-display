@@ -7,6 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use domain::calendar::Weekday;
 use domain::clock::Clock;
+use domain::language::Language;
 use domain::sound::Volume;
 use domain::time::{LocalTime, TimeOfDay};
 use forecast::day_weather;
@@ -76,7 +77,7 @@ impl AlarmScreen {
         self.update.as_ref().is_some_and(MorningUpdate::is_playing)
     }
 
-    fn clock_page(&self) -> ClockPage {
+    fn clock_page(&self, language: Language) -> ClockPage {
         let now = self.clock.now();
         let forecast = self.weather.report().forecast;
         let (today, hours) = match (&forecast, now) {
@@ -87,50 +88,56 @@ impl AlarmScreen {
             _ => (None, Vec::new()),
         };
         let hint = match self.alarm.state() {
-            AlarmState::Ringing => format!("long: snooze {} min   hold yellow and long: stop", SNOOZE.as_secs() / 60),
-            AlarmState::Snoozed { .. } => "hold yellow and long: stop".into(),
-            AlarmState::Waiting { .. } if self.speaks() => "yellow or long: stop the morning update".into(),
-            AlarmState::Waiting { .. } => "yellow: alarm on/off   long: settings   wheel: hours".into(),
+            AlarmState::Ringing => match language {
+                Language::English => format!("long: snooze {} min   hold yellow and long: stop", SNOOZE.as_secs() / 60),
+                Language::Dutch => format!("lang: sluimeren {} min   geel en lang vasthouden: stop", SNOOZE.as_secs() / 60),
+            },
+            AlarmState::Snoozed { .. } => language.pick("hold yellow and long: stop", "geel en lang vasthouden: stop").into(),
+            AlarmState::Waiting { .. } if self.speaks() => language.pick("yellow or long: stop the morning update", "geel of lang: ochtendbericht stoppen").into(),
+            AlarmState::Waiting { .. } => language.pick("yellow: alarm on/off   long: settings   wheel: hours", "geel: wekker aan/uit   lang: instellingen   wiel: uren").into(),
         };
         ClockPage {
-            date: now.map_or_else(|| "The time is not known yet".into(), |now| long_date(&now)),
+            date: now.map_or_else(|| language.pick("The time is not known yet", "De tijd is nog niet bekend").into(), |now| long_date(&now, language)),
             time: now.map(|now| now.time_of_day),
             today,
             hours,
-            alarm: self.alarm_line(now),
-            short_alarm: self.short_alarm_line(now),
+            alarm: self.alarm_line(now, language),
+            short_alarm: self.short_alarm_line(now, language),
             hint,
         }
     }
 
-    fn alarm_line(&self, now: Option<LocalTime>) -> String {
+    fn alarm_line(&self, now: Option<LocalTime>, language: Language) -> String {
         match self.alarm.state() {
-            AlarmState::Ringing => "Good morning!".into(),
-            AlarmState::Snoozed { until } => format!("Snoozing until {}", clock_time(until.time_of_day)),
-            AlarmState::Waiting { .. } if !self.alarm.schedule().enabled => "Alarm off".into(),
+            AlarmState::Ringing => language.pick("Good morning!", "Goedemorgen!").into(),
+            AlarmState::Snoozed { until } => format!("{} {}", language.pick("Snoozing until", "Sluimert tot"), clock_time(until.time_of_day)),
+            AlarmState::Waiting { .. } if !self.alarm.schedule().enabled => language.pick("Alarm off", "Wekker uit").into(),
             AlarmState::Waiting { next: Some(next) } => match now {
-                Some(now) => format!("Alarm {} at {}", day_from(now, next), clock_time(next.time_of_day)),
-                None => format!("Alarm at {}", clock_time(next.time_of_day)),
+                Some(now) => match language {
+                    Language::English => format!("Alarm {} at {}", day_from(now, next, language), clock_time(next.time_of_day)),
+                    Language::Dutch => format!("Wekker {} om {}", day_from(now, next, language), clock_time(next.time_of_day)),
+                },
+                None => format!("{} {}", language.pick("Alarm at", "Wekker om"), clock_time(next.time_of_day)),
             },
-            AlarmState::Waiting { next: None } if now.is_none() => "Alarm on".into(),
-            AlarmState::Waiting { next: None } => "No wake-up time set".into(),
+            AlarmState::Waiting { next: None } if now.is_none() => language.pick("Alarm on", "Wekker aan").into(),
+            AlarmState::Waiting { next: None } => language.pick("No wake-up time set", "Geen wektijd ingesteld").into(),
         }
     }
 
-    fn short_alarm_line(&self, now: Option<LocalTime>) -> Option<String> {
+    fn short_alarm_line(&self, now: Option<LocalTime>, language: Language) -> Option<String> {
         match self.alarm.state() {
-            AlarmState::Ringing => Some("GOOD MORNING".into()),
-            AlarmState::Snoozed { until } => Some(format!("SNOOZE {}", clock_time(until.time_of_day))),
+            AlarmState::Ringing => Some(language.pick("GOOD MORNING", "GOEDEMORGEN").into()),
+            AlarmState::Snoozed { until } => Some(format!("{} {}", language.pick("SNOOZE", "SLUIMEREN"), clock_time(until.time_of_day))),
             AlarmState::Waiting { next: Some(next) } if self.alarm.schedule().enabled => {
-                let day = now.map(|now| day_from(now, next).to_uppercase()).unwrap_or_default();
+                let day = now.map(|now| day_from(now, next, language).to_uppercase()).unwrap_or_default();
                 Some(format!("{} {day}", clock_time(next.time_of_day)).trim_end().into())
             }
             AlarmState::Waiting { .. } => None,
         }
     }
 
-    fn settings_page(&self, step: &SettingsStep) -> SettingsPage {
-        let enabled = if self.alarm.schedule().enabled { "on" } else { "off" };
+    fn settings_page(&self, step: &SettingsStep, language: Language) -> SettingsPage {
+        let enabled = if self.alarm.schedule().enabled { language.pick("on", "aan") } else { language.pick("off", "uit") };
         let chosen_row = match step {
             SettingsStep::Choosing { row } => *row,
             SettingsStep::Hour { day, .. } | SettingsStep::Minute { day, .. } => Row::Day(*day),
@@ -146,12 +153,12 @@ impl AlarmScreen {
                 SettingsStep::Minute { day: editing, .. } if *editing == day => Some(Field::Minute),
                 _ => None,
             };
-            SettingRow { name: calendar_names::weekday(day), value: wake_up_time(self.time_on(day), field), mark: mark(Row::Day(day)) }
+            SettingRow { name: calendar_names::weekday(day, language), value: wake_up_time(self.time_on(day), field, language), mark: mark(Row::Day(day)) }
         });
         let ringtone = self.alarm.ringtone();
         let ringtone = match step {
-            SettingsStep::Ringtone { .. } => format!("[{}]", ringtone_name(&ringtone)),
-            _ => ringtone_name(&ringtone).into(),
+            SettingsStep::Ringtone { .. } => format!("[{}]", ringtone_name(&ringtone, language)),
+            _ => ringtone_name(&ringtone, language).into(),
         };
         let light_field = match step {
             SettingsStep::LightMinutes { .. } => Some(LightField::Minutes),
@@ -159,31 +166,31 @@ impl AlarmScreen {
             _ => None,
         };
         let hint = match step {
-            SettingsStep::Choosing { .. } => "wheel: day, sound or light   long: set   yellow: back",
-            SettingsStep::Hour { .. } => "wheel: hour, past 23 is off   long: minutes   yellow: cancel",
-            SettingsStep::Minute { .. } => "wheel: minutes   long: done   yellow: cancel",
-            SettingsStep::Ringtone { .. } => "wheel: ringtone, playing softly   long: done   yellow: cancel",
-            SettingsStep::AlarmVolume { .. } | SettingsStep::UpdateVolume { .. } => "wheel: volume, playing   long: done   yellow: cancel",
-            SettingsStep::LightMinutes { .. } => "wheel: minutes, 0 is off   long: brightness   yellow: cancel",
-            SettingsStep::LightBrightness { .. } => "wheel: brightness at the alarm   long: done   yellow: cancel",
+            SettingsStep::Choosing { .. } => language.pick("wheel: day, sound or light   long: set   yellow: back", "wiel: dag, geluid of licht   lang: instellen   geel: terug"),
+            SettingsStep::Hour { .. } => language.pick("wheel: hour, past 23 is off   long: minutes   yellow: cancel", "wiel: uur, na 23 is uit   lang: minuten   geel: annuleren"),
+            SettingsStep::Minute { .. } => language.pick("wheel: minutes   long: done   yellow: cancel", "wiel: minuten   lang: klaar   geel: annuleren"),
+            SettingsStep::Ringtone { .. } => language.pick("wheel: ringtone, playing softly   long: done   yellow: cancel", "wiel: geluid, speelt zacht   lang: klaar   geel: annuleren"),
+            SettingsStep::AlarmVolume { .. } | SettingsStep::UpdateVolume { .. } => language.pick("wheel: volume, playing   long: done   yellow: cancel", "wiel: volume, speelt mee   lang: klaar   geel: annuleren"),
+            SettingsStep::LightMinutes { .. } => language.pick("wheel: minutes, 0 is off   long: brightness   yellow: cancel", "wiel: minuten, 0 is uit   lang: helderheid   geel: annuleren"),
+            SettingsStep::LightBrightness { .. } => language.pick("wheel: brightness at the alarm   long: done   yellow: cancel", "wiel: helderheid bij de wekker   lang: klaar   geel: annuleren"),
         };
         SettingsPage {
-            title: format!("Alarm settings (alarm {enabled})"),
+            title: format!("{} {enabled})", language.pick("Alarm settings (alarm", "Wekkerinstellingen (wekker")),
             days,
-            ringtone: SettingRow { name: "Ringtone", value: ringtone, mark: mark(Row::Ringtone) },
+            ringtone: SettingRow { name: language.pick("Ringtone", "Wekkergeluid"), value: ringtone, mark: mark(Row::Ringtone) },
             alarm_volume: SettingRow {
-                name: "Alarm volume",
+                name: language.pick("Alarm volume", "Wekkervolume"),
                 value: volume(self.alarm.volume(), matches!(step, SettingsStep::AlarmVolume { .. })),
                 mark: mark(Row::AlarmVolume),
             },
             update_volume: self.update.as_ref().map(|update| SettingRow {
-                name: "Update volume",
+                name: language.pick("Update volume", "Berichtvolume"),
                 value: volume(update.volume(), matches!(step, SettingsStep::UpdateVolume { .. })),
                 mark: mark(Row::UpdateVolume),
             }),
             wake_up_light: SettingRow {
-                name: "Wake-up light",
-                value: wake_up_light(self.alarm.wake_up_light(), light_field),
+                name: language.pick("Wake-up light", "Wekkerlicht"),
+                value: wake_up_light(self.alarm.wake_up_light(), light_field, language),
                 mark: mark(Row::WakeUpLight),
             },
             hint,
@@ -400,10 +407,10 @@ impl AlarmScreen {
 impl Screen for AlarmScreen {
     type UiState = AlarmUiState;
 
-    fn ui_state(&self) -> AlarmUiState {
+    fn ui_state(&self, language: Language) -> AlarmUiState {
         match &self.mode {
-            Mode::Clock => AlarmUiState::Clock(self.clock_page()),
-            Mode::Settings(step) => AlarmUiState::Settings(Box::new(self.settings_page(step))),
+            Mode::Clock => AlarmUiState::Clock(self.clock_page(language)),
+            Mode::Settings(step) => AlarmUiState::Settings(Box::new(self.settings_page(step, language))),
         }
     }
 
@@ -445,10 +452,10 @@ enum Field {
     Minute,
 }
 
-fn wake_up_time(time: Option<TimeOfDay>, field: Option<Field>) -> String {
+fn wake_up_time(time: Option<TimeOfDay>, field: Option<Field>, language: Language) -> String {
     match (time, field) {
-        (None, Some(Field::Hour)) => "[off]".into(),
-        (None, _) => "off".into(),
+        (None, Some(Field::Hour)) => language.pick("[off]", "[uit]").into(),
+        (None, _) => language.pick("off", "uit").into(),
         (Some(time), Some(Field::Hour)) => format!("[{:02}]:{:02}", time.hour(), time.minute()),
         (Some(time), Some(Field::Minute)) => format!("{:02}:[{:02}]", time.hour(), time.minute()),
         (Some(time), None) => clock_time(time),
@@ -461,11 +468,11 @@ enum LightField {
     Brightness,
 }
 
-fn wake_up_light(light: WakeUpLight, field: Option<LightField>) -> String {
+fn wake_up_light(light: WakeUpLight, field: Option<LightField>, language: Language) -> String {
     let (minutes, brightness) = (light.minutes(), light.brightness_percent());
     match field {
-        Some(LightField::Minutes) if light.is_off() => "[off]".into(),
-        _ if light.is_off() => "off".into(),
+        Some(LightField::Minutes) if light.is_off() => language.pick("[off]", "[uit]").into(),
+        _ if light.is_off() => language.pick("off", "uit").into(),
         Some(LightField::Minutes) => format!("[{minutes} min], {brightness}%"),
         Some(LightField::Brightness) => format!("{minutes} min, [{brightness}%]"),
         None => format!("{minutes} min, {brightness}%"),
@@ -477,9 +484,9 @@ fn volume(volume: Volume, being_set: bool) -> String {
     if being_set { format!("[{percent}%]") } else { format!("{percent}%") }
 }
 
-fn ringtone_name(ringtone: &Ringtone) -> &str {
+fn ringtone_name(ringtone: &Ringtone, language: Language) -> &str {
     match ringtone {
-        Ringtone::Chime => "Chime",
+        Ringtone::Chime => language.pick("Chime", "Bel"),
         Ringtone::Recorded(name) => sound_files::title(name),
     }
 }
@@ -488,17 +495,17 @@ fn clock_time(time: TimeOfDay) -> String {
     format!("{:02}:{:02}", time.hour(), time.minute())
 }
 
-fn long_date(now: &LocalTime) -> String {
+fn long_date(now: &LocalTime, language: Language) -> String {
     let date = now.date;
-    let month = calendar_names::month(date.month()).unwrap_or_default();
-    format!("{} {} {month}", calendar_names::weekday(date.weekday()), date.day())
+    let month = calendar_names::month(date.month(), language).unwrap_or_default();
+    format!("{} {} {month}", calendar_names::weekday(date.weekday(), language), date.day())
 }
 
-fn day_from(now: LocalTime, then: LocalTime) -> String {
+fn day_from(now: LocalTime, then: LocalTime, language: Language) -> String {
     match then.date.days_since_epoch() - now.date.days_since_epoch() {
-        0 => "today".into(),
-        1 => "tomorrow".into(),
-        _ => calendar_names::weekday(then.date.weekday()).into(),
+        0 => language.pick("today", "vandaag").into(),
+        1 => language.pick("tomorrow", "morgen").into(),
+        _ => calendar_names::weekday_in_sentence(then.date.weekday(), language),
     }
 }
 
@@ -520,6 +527,7 @@ mod tests {
         DayForecast, Degrees, Forecast, ForecastSource, Hectopascals, HourForecast, KilometresPerHour, Millimetres, Percent, Sky,
         Today, Wind,
     };
+    use ui::Describe;
 
     use super::*;
     use crate::domain::alarm_clock::{AlarmSettings, AlarmSettingsStore, Ringer};
@@ -646,18 +654,18 @@ mod tests {
         }
 
         fn shows_clock(&self) -> bool {
-            matches!(self.screen.ui_state(), AlarmUiState::Clock(_))
+            matches!(self.screen.ui_state(Language::English), AlarmUiState::Clock(_))
         }
 
         fn clock_page(&self) -> ClockPage {
-            match self.screen.ui_state() {
+            match self.screen.ui_state(Language::English) {
                 AlarmUiState::Clock(page) => page,
                 AlarmUiState::Settings(page) => panic!("the settings are shown: {page:?}"),
             }
         }
 
         fn settings_page(&self) -> SettingsPage {
-            match self.screen.ui_state() {
+            match self.screen.ui_state(Language::English) {
                 AlarmUiState::Settings(page) => *page,
                 AlarmUiState::Clock(page) => panic!("the clock is shown: {page:?}"),
             }
@@ -931,8 +939,8 @@ mod tests {
 
     #[test]
     fn a_ringtone_is_named_without_its_extension() {
-        assert_eq!(ringtone_name(&lost_ark()), "Lost Ark");
-        assert_eq!(ringtone_name(&Ringtone::Chime), "Chime");
+        assert_eq!(ringtone_name(&lost_ark(), Language::English), "Lost Ark");
+        assert_eq!(ringtone_name(&Ringtone::Chime, Language::English), "Chime");
     }
 
     #[test]
@@ -1094,6 +1102,57 @@ mod tests {
             assert!(bench.shows_clock(), "the settings stay closed");
             assert_eq!(bench.clock_page().alarm, "Alarm off", "and the alarm is not switched on");
             assert_eq!(bench.clock_page().hint, "yellow: alarm on/off   long: settings   wheel: hours");
+        }
+    }
+
+    fn dutch(bench: &Bench) -> Vec<String> {
+        bench.screen.ui_state(Language::Dutch).describe().text()
+    }
+
+    fn assert_says(shown: &[String], lines: &[&str]) {
+        for line in lines {
+            assert!(shown.iter().any(|shown| shown == line), "no {line:?} in {shown:?}");
+        }
+    }
+
+    #[test]
+    fn in_dutch_the_clock_the_alarm_and_the_settings_are_in_dutch() {
+        let mut bench = Bench::new();
+        assert_says(&dutch(&bench), &["date Zaterdag 26 september", "alarm Wekker uit"]);
+        bench.press(Button::Yellow);
+        assert_says(&dutch(&bench), &["alarm Geen wektijd ingesteld"]);
+        bench.alarm.set_time_on(Weekday::Tuesday, TimeOfDay::new(7, 30));
+        bench.at(saturday_at_seven());
+        assert_says(&dutch(&bench), &["alarm Wekker dinsdag om 07:30"]);
+        let AlarmUiState::Clock(page) = bench.screen.ui_state(Language::Dutch) else { panic!("the settings are shown") };
+        assert_eq!(page.short_alarm.as_deref(), Some("07:30 DINSDAG"));
+        bench.press(Button::Long);
+        assert_says(&dutch(&bench), &["title Wekkerinstellingen (wekker aan)", "row Zaterdag uit *", "row Dinsdag 07:30", "row Wekkergeluid Bel", "row Wekkerlicht 30 min, 100%"]);
+    }
+
+    #[test]
+    fn every_hint_and_setting_name_fits_in_each_language() {
+        let mut bench = Bench::new();
+        bench.set_up_morning_update(&FakeSpeech::default());
+        bench.press(Button::Long);
+        let day = Weekday::Monday;
+        let light = bench.alarm.wake_up_light();
+        let steps = [
+            SettingsStep::Choosing { row: Row::Ringtone },
+            SettingsStep::Hour { day, time_to_put_back: None },
+            SettingsStep::Minute { day, time_to_put_back: None },
+            SettingsStep::Ringtone { to_put_back: Ringtone::Chime },
+            SettingsStep::AlarmVolume { to_put_back: Volume::percent(1) },
+            SettingsStep::LightMinutes { to_put_back: light },
+            SettingsStep::LightBrightness { to_put_back: light },
+        ];
+        let across = ui::text::chars_across(382, &ui::text::HINT);
+        for language in Language::ALL {
+            for step in &steps {
+                let page = bench.screen.settings_page(step, language);
+                assert!(page.hint.chars().count() <= across, "{}", page.hint);
+                assert!(page.rows().all(|row| row.name.chars().count() < 14), "{page:?}");
+            }
         }
     }
 }

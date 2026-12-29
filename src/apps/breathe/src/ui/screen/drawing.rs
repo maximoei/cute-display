@@ -40,7 +40,7 @@ impl DrawWithin for BreathePage {
         }
         top += GAP;
         let status_width = (area.top_left.x + area.size.width as i32 - dot_left).max(0) as u32;
-        text::write(target, &self.session.status(), Point::new(dot_left, top), status_width, &BODY);
+        text::write(target, &self.session.status(self.language), Point::new(dot_left, top), status_width, &BODY);
         if let Session::Breathing { volume, .. } = self.session {
             text::write(target, &format!("Volume {}%", volume.as_percent()), Point::new(dot_left, top + body_height), status_width, &BODY);
         }
@@ -64,6 +64,7 @@ fn draw_breath<D: DrawTarget<Color = BinaryColor>>(target: &mut D, breath: &[Ful
 
 #[cfg(test)]
 mod tests {
+    use domain::language::Language;
     use domain::sound::Volume;
     use hal::display::{Frame, HEIGHT, WIDTH};
     use ui_testing::references;
@@ -78,6 +79,7 @@ mod tests {
     fn breathing_page() -> BreathePage {
         let row = |name, steps: &str, mark| RhythmRow { name, steps: steps.into(), mark };
         BreathePage {
+            language: Language::English,
             breath: one_breath(Rhythm::FourSevenEight),
             rhythms: [row("Coherence", "in 5, out 5 s", Mark::Plain), row("4-7-8", "in 4, hold 7, out 8 s", Mark::Chosen), row("Square", "in 4, hold 4, out 4, hold 4 s", Mark::Plain)],
             session: Session::Breathing { minutes: 12, volume: Volume::percent(30) },

@@ -21,7 +21,8 @@ version of Cute Display is running.
   time. An app that has no minimal look keeps the full one.
 - **White on black**: never, at night (from 22:30 to 7:00), or always. The whole screen
   flashes once when the colours change.
-
+- **Language** (**Taal** in Dutch): English or Dutch, for all the apps. The names of your
+  sound files, and the reason of a failure, such as "no Wi-Fi", stay as they are.
 - **Update**: see [below](#updates).
 
 They are kept on the SD card in `cute-display/settings.conf`. The device writes this

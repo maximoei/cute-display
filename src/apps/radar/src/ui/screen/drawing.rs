@@ -102,7 +102,7 @@ fn draw_nearest<D: DrawTarget<Color = BinaryColor>>(target: &mut D, column: Rect
     let mut top = column.top_left.y;
     text::write(target, &state.title, Point::new(x, top), column.size.width, &TITLE);
     top += TITLE.character_size.height as i32 + LINE_GAP;
-    text::write(target, &format!("range {} km", state.range_km), Point::new(x, top), column.size.width, &HINT);
+    text::write(target, &format!("{} {} km", state.language.pick("range", "bereik"), state.range_km), Point::new(x, top), column.size.width, &HINT);
     top += HINT.character_size.height as i32 + 3 * LINE_GAP;
     for (n, listed) in (0..).zip(&state.nearest) {
         let entry = top + n * ENTRY_PITCH;
@@ -129,6 +129,7 @@ fn footer(state: &RadarUiState, chars: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use domain::language::Language;
     use hal::display::{Frame, HEIGHT, VISIBLE_WIDTH, WIDTH};
     use ui_testing::references;
 
@@ -152,6 +153,7 @@ mod tests {
     fn state(aircraft: Vec<AircraftMark>, airports: Vec<AirportMark>) -> RadarUiState {
         let listed = ListedAircraft { identity: "XA AFR1234".into(), whereabouts: "   35000 ft  3.0 km".into() };
         RadarUiState {
+            language: Language::English,
             title: "Notre-Dame".into(),
             range_km: 25,
             airports,

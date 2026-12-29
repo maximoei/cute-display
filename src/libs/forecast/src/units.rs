@@ -1,3 +1,5 @@
+use domain::language::Language;
+
 use crate::{Degrees, Hectopascals, KilometresPerHour, Millimetres, Percent};
 
 pub fn temperature(degrees: Degrees) -> String {
@@ -13,9 +15,9 @@ pub fn pressure(pressure: Hectopascals) -> String {
 }
 
 /// Its speed. The direction it blows from is drawn.
-pub fn wind_speed(speed: KilometresPerHour) -> String {
+pub fn wind_speed(speed: KilometresPerHour, language: Language) -> String {
     if speed.0 == 0 {
-        return "calm".into();
+        return language.pick("calm", "windstil").into();
     }
     format!("{} km/h", speed.0)
 }
@@ -33,8 +35,8 @@ mod tests {
         assert_eq!(temperature(Degrees(-3)), "-3°");
         assert_eq!(percent(Percent::saturating(40)), "40%");
         assert_eq!(pressure(Hectopascals(1016)), "1016 hPa");
-        assert_eq!(wind_speed(KilometresPerHour(12)), "12 km/h");
-        assert_eq!(wind_speed(KilometresPerHour(0)), "calm");
+        assert_eq!(wind_speed(KilometresPerHour(12), Language::English), "12 km/h");
+        assert_eq!(wind_speed(KilometresPerHour(0), Language::English), "calm");
         assert_eq!(millimetres(Millimetres::from_tenths(12)), "1.2 mm");
     }
 }

@@ -24,6 +24,7 @@ wake-up light is different from the start: it comes up more softly.
 - [Brightness of the backlight](docs/apps/system/README.md#settings): from 0 to 100 %,
   with very small steps for a dark bedroom.
 - [White on black](docs/apps/system/README.md#settings): always, or only at night.
+- [Dutch](docs/apps/system/README.md#settings): all the screens, next to English.
 - [Wake-up light](docs/apps/alarm/README.md#the-wake-up-light): how long before the alarm
   it starts, and how bright it gets.
 - [Volume](docs/apps/alarm/README.md#the-volume): one for the alarm, one for the morning

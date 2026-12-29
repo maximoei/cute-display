@@ -5,6 +5,7 @@ mod ui;
 use std::sync::Arc;
 
 use ::domain::apps::{AppId, Services};
+use ::domain::language::Translated;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use ::ui::{Installable, InstalledApp};
@@ -18,7 +19,7 @@ use crate::infrastructure::airports_file::AirportsFile;
 pub const ID: AppId = AppId::new("radar");
 
 pub const fn app<D: DrawTarget<Color = BinaryColor>>() -> Installable<D> {
-    Installable { id: ID, title: "Radar", install: install::<D> }
+    Installable { id: ID, title: Translated::same_in_all("Radar"), install: install::<D> }
 }
 
 fn install<D: DrawTarget<Color = BinaryColor>>(services: &dyn Services) -> InstalledApp<D> {

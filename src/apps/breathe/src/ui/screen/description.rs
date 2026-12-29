@@ -8,7 +8,7 @@ impl Describe for BreathePage {
         for row in &self.rhythms {
             description.say_marked("rhythm", &format!("{}: {}", row.name, row.steps), row.mark);
         }
-        description.say("status", &self.session.status());
+        description.say("status", &self.session.status(self.language));
         if let Session::Breathing { volume, .. } = self.session {
             description.say("volume", &format!("{}%", volume.as_percent()));
         }
@@ -19,6 +19,7 @@ impl Describe for BreathePage {
 
 #[cfg(test)]
 mod tests {
+    use domain::language::Language;
     use domain::sound::Volume;
     use ui::mark::Mark;
 
@@ -30,6 +31,7 @@ mod tests {
     fn the_page_says_each_rhythm_the_chosen_one_starred_the_status_and_the_volume() {
         let row = |name, steps: &str, mark| RhythmRow { name, steps: steps.into(), mark };
         let page = BreathePage {
+            language: Language::English,
             breath: vec![Fullness::EMPTY, Fullness::FULL, Fullness::EMPTY],
             rhythms: [row("Coherence", "in 5, out 5 s", Mark::Plain), row("4-7-8", "in 4, hold 7, out 8 s", Mark::Chosen), row("Square", "in 4, hold 4, out 4, hold 4 s", Mark::Plain)],
             session: Session::Breathing { minutes: 3, volume: Volume::percent(30) },

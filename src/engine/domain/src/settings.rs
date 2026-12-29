@@ -3,6 +3,7 @@ use core::ops::Range;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::language::Language;
 use crate::lighting::Level;
 use crate::shared::Shared;
 use crate::time::LocalTime;
@@ -178,6 +179,7 @@ pub struct SettingsRecord {
     pub reading_lamp: ReadingLamp,
     pub look: Look,
     pub white_on_black: WhiteOnBlack,
+    pub language: Language,
 }
 
 pub trait SettingsStore: Send {
@@ -222,6 +224,10 @@ impl Settings {
         self.record.get().white_on_black
     }
 
+    pub fn language(&self) -> Language {
+        self.record.get().language
+    }
+
     pub fn choose_next_backlight(&self) {
         self.change(|record| record.backlight = record.backlight.next());
     }
@@ -232,6 +238,10 @@ impl Settings {
 
     pub fn choose_next_white_on_black(&self) {
         self.change(|record| record.white_on_black = record.white_on_black.next());
+    }
+
+    pub fn choose_next_language(&self) {
+        self.change(|record| record.language = following(&Language::ALL, record.language));
     }
 
     pub fn choose_next_reading_lamp(&self) {
@@ -280,6 +290,7 @@ mod tests {
         assert_eq!(settings.reading_lamp(), ReadingLamp::Off);
         assert_eq!(settings.look(), Look::Full);
         assert_eq!(settings.white_on_black(), WhiteOnBlack::Never);
+        assert_eq!(settings.language(), Language::English);
     }
 
     #[test]
@@ -290,12 +301,14 @@ mod tests {
         settings.choose_next_reading_lamp();
         settings.choose_next_look();
         settings.choose_next_white_on_black();
+        settings.choose_next_language();
 
         let reloaded = Settings::load(Box::new(store));
         assert_eq!(reloaded.backlight(), BacklightDuration::ThirtySeconds);
         assert_eq!(reloaded.reading_lamp(), ReadingLamp::TenPercent);
         assert_eq!(reloaded.look(), Look::Minimal);
         assert_eq!(reloaded.white_on_black(), WhiteOnBlack::AtNight);
+        assert_eq!(reloaded.language(), Language::Dutch);
     }
 
     #[test]

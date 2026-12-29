@@ -1,3 +1,4 @@
+use domain::language::Language;
 use forecast::day_weather;
 use forecast::units::temperature;
 use ui::{Describe, Description};
@@ -21,10 +22,10 @@ fn describe_clock(page: &ClockPage) -> Description {
     let time = page.time.map_or_else(|| "--:--".into(), clock_time);
     description.say("time", &time);
     if let Some(today) = &page.today {
-        description.say("today", &format!("{} {}", today.sky.name(), day_weather::range(today)));
+        description.say("today", &format!("{} {}", today.sky.name(Language::English), day_weather::range(today)));
     }
     for hour in &page.hours {
-        description.say("hour", &format!("{} {} {}", day_weather::hour_label(hour), hour.sky.name(), temperature(hour.temperature)));
+        description.say("hour", &format!("{} {} {}", day_weather::hour_label(hour), hour.sky.name(Language::English), temperature(hour.temperature)));
     }
     description.say("alarm", &page.alarm);
     description.say("hint", &page.hint);

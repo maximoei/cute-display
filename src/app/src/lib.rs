@@ -198,6 +198,8 @@ fn light_wanted(services: &[Service]) -> Level {
 
 #[cfg(test)]
 mod tests {
+    use domain::language::Translated;
+
     use super::*;
     use crate::stub_screen::StubScreen;
 
@@ -214,7 +216,7 @@ mod tests {
     }
 
     fn installable(name: &'static str) -> Installable<Frame> {
-        Installable { id: AppId::new(name), title: name, install }
+        Installable { id: AppId::new(name), title: Translated::same_in_all(name), install }
     }
 
     #[test]

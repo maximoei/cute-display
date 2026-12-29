@@ -92,6 +92,7 @@ mod tests {
     use domain_testing::time::FakeTimeKeeper;
     use hal::display::Refreshed;
     use hal::Fault;
+    use domain::language::Translated;
     use hal_testing::display::StubPanel;
     use hal_testing::input::{FakeButton, FakeWheel};
     use hal_testing::steady_clock::FakeSteadyClock;
@@ -115,7 +116,7 @@ mod tests {
 
     fn weather_in_front(settings: &Settings) -> Shell<Frame> {
         let foreground = Foreground::new(AppId::new("weather"));
-        let offered = vec![OfferedApp { app: AppId::new("weather"), title: "Weather" }];
+        let offered = vec![OfferedApp { app: AppId::new("weather"), title: Translated::same_in_all("Weather") }];
         let system = SystemScreen::new(foreground.clone(), settings.clone(), FirmwareUpdate::default(), crate::image::VERSION, offered);
         let screens = vec![
             Hosted { app: AppId::new("weather"), screen: Box::new(StubScreen) as Box<dyn HostedScreen<Frame>> },

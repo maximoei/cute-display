@@ -21,6 +21,8 @@ impl Describe for SystemUiState {
 
 #[cfg(test)]
 mod tests {
+    use domain::language::Language;
+
     use super::*;
     use crate::mark::Mark;
     use crate::system::ui_state::{AppRow, Choice, SettingRow};
@@ -29,6 +31,7 @@ mod tests {
     fn the_apps_then_the_settings_at_their_values_the_chosen_row_starred() {
         let choice = |label: &str, current| Choice { label: label.into(), current };
         let state = SystemUiState {
+            language: Language::English,
             title: "System",
             version: "2026.9.0",
             apps: vec![AppRow { title: "Alarm clock", mark: Mark::Plain }, AppRow { title: "Radar", mark: Mark::Chosen }],

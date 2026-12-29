@@ -1,3 +1,4 @@
+use domain::language::Translated;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Rectangle;
@@ -6,11 +7,11 @@ use super::ui_state::{Current, SettingRow, SystemUiState};
 use crate::mark::Mark;
 use crate::one_choice::OneChoice;
 
-const APP: &str = "Open";
+const APP: Translated = Translated { english: "Open", dutch: "Openen" };
 
 /// Only the chosen row: an app to open, or a setting.
 pub fn draw<D: DrawTarget<Color = BinaryColor>>(state: &SystemUiState, target: &mut D, area: Rectangle) {
-    let apps = state.apps.iter().map(|app| (APP, app.title, app.mark));
+    let apps = state.apps.iter().map(|app| (APP.to(state.language), app.title, app.mark));
     let settings = state.settings.iter().map(|setting| (setting.name, current_choice(setting), setting.mark));
     let rows = state.apps.len() + state.settings.len();
     if let Some((row, (name, value, _))) = apps.chain(settings).enumerate().find(|(_, (_, _, mark))| *mark == Mark::Chosen) {
@@ -24,6 +25,7 @@ fn current_choice(setting: &SettingRow) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use domain::language::Language;
     use hal::display::{Frame, HEIGHT, WIDTH};
     use ui_testing::references;
 
@@ -42,6 +44,7 @@ mod tests {
             labels.iter().zip(0..).map(|(label, n)| Choice { label: (*label).into(), current: current(n) }).collect()
         };
         SystemUiState {
+            language: Language::English,
             title: "System",
             version: "2026.9.0",
             apps: APPS.map(|title| AppRow { title, mark: mark(title) }).into(),

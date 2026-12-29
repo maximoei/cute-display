@@ -1,3 +1,4 @@
+use domain::language::Language;
 use embedded_graphics::mono_font::MonoFont;
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
@@ -20,8 +21,6 @@ const PAGE_DOT: u32 = 8;
 const TODAY_ICON: u32 = 64;
 const HOUR_ICON: u32 = 20;
 const WEEK_ICON: u32 = 20;
-/// "Today" and a space.
-const DAY_NAME_CHARS: i32 = 6;
 /// Heavy rain fills the bar, and so does any heavier rain.
 const FULL_BAR: Millimetres = Millimetres::from_tenths(40);
 const BAR_MARGIN: i32 = 6;
@@ -46,15 +45,15 @@ impl DrawWithin for WeatherUiState {
         let body_top = top + TITLE.character_size.height as i32 + SECTION_GAP;
         let body = Rectangle::new(Point::new(left, body_top), Size::new(area.size.width, (status_top - SECTION_GAP - body_top).max(0) as u32));
         match &self.page {
-            ShownPage::Today(Some(today)) => draw_today(target, body, today),
+            ShownPage::Today(Some(today)) => draw_today(target, body, today, self.language),
             ShownPage::Week(Some(days)) => draw_week(target, body, days),
-            ShownPage::Today(None) | ShownPage::Week(None) => text::write(target, NO_FORECAST, body.top_left, body.size.width, &BODY),
+            ShownPage::Today(None) | ShownPage::Week(None) => text::write(target, NO_FORECAST.to(self.language), body.top_left, body.size.width, &BODY),
         }
         text::write(target, &self.status, Point::new(left, status_top), area.size.width, &HINT);
     }
 }
 
-fn draw_today<D: DrawTarget<Color = BinaryColor>>(target: &mut D, area: Rectangle, today: &TodayPage) {
+fn draw_today<D: DrawTarget<Color = BinaryColor>>(target: &mut D, area: Rectangle, today: &TodayPage, language: Language) {
     let (left, top) = (area.top_left.x, area.top_left.y);
     let right = left + area.size.width as i32;
 
@@ -64,16 +63,16 @@ fn draw_today<D: DrawTarget<Color = BinaryColor>>(target: &mut D, area: Rectangl
     let lines_left = degrees_left + TEMPERATURE.degrees_width(today.temperature.0) as i32 + GAP;
     let lines_width = (right - lines_left).max(0) as u32;
     let mut line_top = top + (TODAY_ICON as i32 - lines_height()) / 2;
-    text::write(target, today.sky.name(), Point::new(lines_left, line_top), lines_width, &BODY);
+    text::write(target, today.sky.name(language), Point::new(lines_left, line_top), lines_width, &BODY);
     line_top += BODY.character_size.height as i32 + LINE_GAP;
-    text::write(target, &format!("feels like {}", temperature(today.feels_like)), Point::new(lines_left, line_top), lines_width, &LIST);
+    text::write(target, &format!("{} {}", language.pick("feels like", "voelt als"), temperature(today.feels_like)), Point::new(lines_left, line_top), lines_width, &LIST);
     if let Some(day) = &today.day {
         line_top += LIST.character_size.height as i32 + LINE_GAP;
         text::write(target, day, Point::new(lines_left, line_top), lines_width, &LIST);
     }
 
     let details_top = top + TODAY_ICON as i32 + SECTION_GAP;
-    let details = [("humidity", &today.humidity), ("pressure", &today.pressure), ("wind", &today.wind), ("sun", &today.sun)];
+    let details = [(language.pick("humidity", "vochtigheid"), &today.humidity), (language.pick("pressure", "luchtdruk"), &today.pressure), ("wind", &today.wind), (language.pick("sun", "zon"), &today.sun)];
     let pitch = area.size.width as i32 / details.len() as i32;
     let value_top = details_top + HINT.character_size.height as i32 + LINE_GAP;
     for ((label, value), n) in details.iter().zip(0..) {
@@ -140,13 +139,14 @@ fn bar_height(fallen: Millimetres, tallest: i32) -> i32 {
 fn draw_week<D: DrawTarget<Color = BinaryColor>>(target: &mut D, area: Rectangle, days: &[WeekDay]) {
     let pitch = (area.size.height as i32 / days.len().max(1) as i32).min(2 * BODY.character_size.height as i32);
     let advance = (BODY.character_size.width + BODY.character_spacing) as i32;
-    let icon_left = area.top_left.x + DAY_NAME_CHARS * advance;
+    let name_chars = days.iter().map(|day| day.name.chars().count()).max().unwrap_or(0) as i32 + 1;
+    let icon_left = area.top_left.x + name_chars * advance;
     let range_left = icon_left + WEEK_ICON as i32 + GAP;
     let right = area.top_left.x + area.size.width as i32;
     let rain_offset = (BODY.character_size.height - LIST.character_size.height) as i32 / 2;
     for (day, n) in days.iter().zip(0..) {
         let top = area.top_left.y + n * pitch;
-        text::write(target, day.name, Point::new(area.top_left.x, top), (DAY_NAME_CHARS * advance) as u32, &BODY);
+        text::write(target, day.name, Point::new(area.top_left.x, top), (name_chars * advance) as u32, &BODY);
         icons::draw(target, day.sky, Point::new(icon_left, top), WEEK_ICON);
         text::write(target, &day.range, Point::new(range_left, top), (right - range_left).max(0) as u32, &BODY);
         if let Some(rain) = &day.rain {
@@ -215,7 +215,7 @@ mod tests {
     }
 
     fn state(page: ShownPage) -> WeatherUiState {
-        WeatherUiState { title: "Saint-Rémy-de-Provence".into(), page, status: "offline: no Wi-Fi: put wifi.conf".into() }
+        WeatherUiState { language: Language::English, title: "Saint-Rémy-de-Provence".into(), page, status: "offline: no Wi-Fi: put wifi.conf".into() }
     }
 
     fn render(state: &WeatherUiState) -> Frame {

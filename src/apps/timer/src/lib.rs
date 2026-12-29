@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::domain::apps::{AppId, AppService, Services};
+use ::domain::language::Translated;
 use ::domain::lighting::Level;
 use ::domain::time::LocalTime;
 use embedded_graphics::pixelcolor::BinaryColor;
@@ -24,7 +25,7 @@ use crate::infrastructure::timer_file::TimerFile;
 pub const ID: AppId = AppId::new("timer");
 
 pub const fn app<D: DrawTarget<Color = BinaryColor>>() -> Installable<D> {
-    Installable { id: ID, title: "Timer", install: install::<D> }
+    Installable { id: ID, title: Translated::same_in_all("Timer"), install: install::<D> }
 }
 
 fn install<D: DrawTarget<Color = BinaryColor>>(services: &dyn Services) -> InstalledApp<D> {

@@ -1,3 +1,4 @@
+use domain::language::Language;
 use domain::sound::Volume;
 
 use crate::domain::breathing::Fullness;
@@ -5,6 +6,7 @@ use ui::mark::Mark;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BreathePage {
+    pub language: Language,
     /// Spread evenly over one breath of the chosen rhythm.
     pub breath: Vec<Fullness>,
     pub rhythms: [RhythmRow; 3],
@@ -19,11 +21,14 @@ pub enum Session {
 }
 
 impl Session {
-    pub fn status(self) -> String {
+    pub fn status(self, language: Language) -> String {
         match self {
-            Self::Resting => "Until you stop it".into(),
-            Self::Breathing { minutes: 0, .. } => "Breathing".into(),
-            Self::Breathing { minutes, .. } => format!("Breathing for {minutes} min"),
+            Self::Resting => language.pick("Until you stop it", "Tot je stopt").into(),
+            Self::Breathing { minutes: 0, .. } => language.pick("Breathing", "Bezig").into(),
+            Self::Breathing { minutes, .. } => match language {
+                Language::English => format!("Breathing for {minutes} min"),
+                Language::Dutch => format!("{minutes} min bezig"),
+            },
         }
     }
 }

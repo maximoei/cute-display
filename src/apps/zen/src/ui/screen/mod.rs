@@ -6,6 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
 use domain::clock::Clock;
+use domain::language::Language;
 use domain::time::TimeOfDay;
 use ui::controls::{Button, Input};
 use ui::mark::Mark;
@@ -33,11 +34,11 @@ impl Setting {
         Self::ALL.get(turned as usize).copied().unwrap_or(self)
     }
 
-    fn name(self) -> &'static str {
+    fn name(self, language: Language) -> &'static str {
         match self {
-            Self::Start => "Start",
-            Self::Length => "Length",
-            Self::Sound => "Sound",
+            Self::Start => language.pick("Start", "Begin"),
+            Self::Length => language.pick("Length", "Duur"),
+            Self::Sound => language.pick("Sound", "Geluid"),
         }
     }
 }
@@ -71,28 +72,42 @@ impl ZenScreen {
         Self { zen, clock, mode: Mode::Zen, soundscapes: Vec::new() }
     }
 
-    fn zen_page(&self) -> ZenPage {
+    fn zen_page(&self, language: Language) -> ZenPage {
         let settings = self.zen.settings();
         let (session, volume, hint) = match self.zen.state() {
-            ZenState::InSession { left } => (format!("{} left", time_left(left)), Some(settings.volume), "wheel: volume   yellow: stop"),
-            ZenState::Resting => {
-                let session = match settings.starts_at {
-                    Some(starts_at) => format!("Every day at {} for {} h", clock_time(starts_at), settings.length.as_hours()),
-                    None => format!("No time set; {} h when started", settings.length.as_hours()),
+            ZenState::InSession { left } => {
+                let left = time_left(left, language);
+                let session = match language {
+                    Language::English => format!("{left} left"),
+                    Language::Dutch => format!("Nog {left}"),
                 };
-                (session, None, "yellow: start a session   long: settings")
+                (session, Some(settings.volume), language.pick("wheel: volume   yellow: stop", "wiel: volume   geel: stop"))
+            }
+            ZenState::Resting => {
+                let length = hours(settings.length.as_hours().into(), language);
+                let session = match settings.starts_at {
+                    Some(starts_at) => match language {
+                        Language::English => format!("Every day at {} for {length}", clock_time(starts_at)),
+                        Language::Dutch => format!("Elke dag om {}, {length} lang", clock_time(starts_at)),
+                    },
+                    None => match language {
+                        Language::English => format!("No time set; {length} when started"),
+                        Language::Dutch => format!("Geen tijd ingesteld; duurt {length}"),
+                    },
+                };
+                (session, None, language.pick("yellow: start a session   long: settings", "geel: sessie starten   lang: instellingen"))
             }
         };
         ZenPage {
             time: self.clock.now().map(|now| now.time_of_day),
-            sound: soundscape_name(&settings.soundscape).into(),
+            sound: soundscape_name(&settings.soundscape, language).into(),
             session,
             volume,
             hint,
         }
     }
 
-    fn settings_page(&self, step: &SettingsStep) -> SettingsPage {
+    fn settings_page(&self, step: &SettingsStep, language: Language) -> SettingsPage {
         let settings = self.zen.settings();
         let chosen_row = match step {
             SettingsStep::Choosing { row } => *row,
@@ -101,33 +116,33 @@ impl ZenScreen {
             SettingsStep::Sound { .. } => Setting::Sound,
         };
         let row = |setting: Setting, value: String| SettingRow {
-            name: setting.name(),
+            name: setting.name(language),
             value,
             mark: if setting == chosen_row { Mark::Chosen } else { Mark::Plain },
         };
         let start = match (settings.starts_at, step) {
-            (None, SettingsStep::Hour { .. }) => "[off]".into(),
-            (None, _) => "off".into(),
+            (None, SettingsStep::Hour { .. }) => language.pick("[off]", "[uit]").into(),
+            (None, _) => language.pick("off", "uit").into(),
             (Some(time), SettingsStep::Hour { .. }) => format!("[{:02}]:{:02}", time.hour(), time.minute()),
             (Some(time), SettingsStep::Minute { .. }) => format!("{:02}:[{:02}]", time.hour(), time.minute()),
             (Some(time), _) => clock_time(time),
         };
-        let length = format!("{} h", settings.length.as_hours());
-        let sound = soundscape_name(&settings.soundscape);
+        let length = hours(settings.length.as_hours().into(), language);
+        let sound = soundscape_name(&settings.soundscape, language);
         let (length, sound) = match step {
             SettingsStep::Length { .. } => (format!("[{length}]"), sound.into()),
             SettingsStep::Sound { .. } => (length, format!("[{sound}]")),
             _ => (length, sound.into()),
         };
         let hint = match step {
-            SettingsStep::Choosing { .. } => "wheel: start, length or sound   long: set   yellow: back",
-            SettingsStep::Hour { .. } => "wheel: hour, past 23 is off   long: minutes   yellow: cancel",
-            SettingsStep::Minute { .. } => "wheel: minutes   long: done   yellow: cancel",
-            SettingsStep::Length { .. } => "wheel: hours   long: done   yellow: cancel",
-            SettingsStep::Sound { .. } => "wheel: sound, playing softly   long: done   yellow: cancel",
+            SettingsStep::Choosing { .. } => language.pick("wheel: start, length or sound   long: set   yellow: back", "wiel: begin, duur of geluid   lang: instellen   geel: terug"),
+            SettingsStep::Hour { .. } => language.pick("wheel: hour, past 23 is off   long: minutes   yellow: cancel", "wiel: uur, na 23 is uit   lang: minuten   geel: annuleren"),
+            SettingsStep::Minute { .. } => language.pick("wheel: minutes   long: done   yellow: cancel", "wiel: minuten   lang: klaar   geel: annuleren"),
+            SettingsStep::Length { .. } => language.pick("wheel: hours   long: done   yellow: cancel", "wiel: uren   lang: klaar   geel: annuleren"),
+            SettingsStep::Sound { .. } => language.pick("wheel: sound, playing softly   long: done   yellow: cancel", "wiel: geluid, speelt zacht   lang: klaar   geel: annuleren"),
         };
         SettingsPage {
-            title: "Zen settings",
+            title: language.pick("Zen settings", "Zen-instellingen"),
             rows: [row(Setting::Start, start), row(Setting::Length, length), row(Setting::Sound, sound)],
             hint,
         }
@@ -233,10 +248,10 @@ impl ZenScreen {
 impl Screen for ZenScreen {
     type UiState = ZenUiState;
 
-    fn ui_state(&self) -> ZenUiState {
+    fn ui_state(&self, language: Language) -> ZenUiState {
         match &self.mode {
-            Mode::Zen => ZenUiState::Zen(self.zen_page()),
-            Mode::Settings(step) => ZenUiState::Settings(self.settings_page(step)),
+            Mode::Zen => ZenUiState::Zen(self.zen_page(language)),
+            Mode::Settings(step) => ZenUiState::Settings(self.settings_page(step, language)),
         }
     }
 
@@ -275,9 +290,9 @@ impl Screen for ZenScreen {
     }
 }
 
-fn soundscape_name(soundscape: &Soundscape) -> &str {
+fn soundscape_name(soundscape: &Soundscape, language: Language) -> &str {
     match soundscape {
-        Soundscape::BrownNoise => "Brown noise",
+        Soundscape::BrownNoise => language.pick("Brown noise", "Bruine ruis"),
         Soundscape::Recorded(name) => sound_files::title(name),
     }
 }
@@ -291,12 +306,16 @@ fn minutes_left(left: Duration) -> u64 {
     left.as_secs().div_ceil(60)
 }
 
-fn time_left(left: Duration) -> String {
+fn hours(hours: u64, language: Language) -> String {
+    format!("{hours} {}", language.pick("h", "uur"))
+}
+
+fn time_left(left: Duration, language: Language) -> String {
     let minutes = minutes_left(left);
     match (minutes / 60, minutes % 60) {
         (0, minutes) => format!("{minutes} min"),
-        (hours, 0) => format!("{hours} h"),
-        (hours, minutes) => format!("{hours} h {minutes:02} min"),
+        (whole, 0) => hours(whole, language),
+        (whole, minutes) => format!("{} {minutes:02} min", hours(whole, language)),
     }
 }
 
@@ -394,14 +413,14 @@ mod tests {
         }
 
         fn zen_page(&self) -> ZenPage {
-            match self.screen.ui_state() {
+            match self.screen.ui_state(Language::English) {
                 ZenUiState::Zen(page) => page,
                 ZenUiState::Settings(page) => panic!("the settings are shown: {page:?}"),
             }
         }
 
         fn settings_page(&self) -> SettingsPage {
-            match self.screen.ui_state() {
+            match self.screen.ui_state(Language::English) {
                 ZenUiState::Settings(page) => page,
                 ZenUiState::Zen(page) => panic!("the zen page is shown: {page:?}"),
             }
@@ -439,7 +458,7 @@ mod tests {
         assert_eq!(bench.zen.settings().volume, Volume::percent(40));
         bench.press(Button::Long);
         bench.input(Input::HoldYellowAndLong);
-        assert!(matches!(bench.screen.ui_state(), ZenUiState::Zen(_)));
+        assert!(matches!(bench.screen.ui_state(Language::English), ZenUiState::Zen(_)));
         assert!(matches!(bench.zen.state(), ZenState::InSession { .. }));
     }
 
@@ -454,7 +473,7 @@ mod tests {
         bench.after(Duration::from_secs(61));
         assert_ne!(Screen::version(&bench.screen), version);
         assert_eq!(bench.zen_page().session, "59 min left");
-        assert_eq!(time_left(Duration::from_secs(5 * 3600 + 7 * 60)), "5 h 07 min");
+        assert_eq!(time_left(Duration::from_secs(5 * 3600 + 7 * 60), Language::English), "5 h 07 min");
     }
 
     #[test]
@@ -540,7 +559,7 @@ mod tests {
         bench.press(Button::Long);
         bench.after(Duration::from_secs(60));
         bench.input(Input::Turn(1));
-        assert!(matches!(bench.screen.ui_state(), ZenUiState::Zen(_)));
+        assert!(matches!(bench.screen.ui_state(Language::English), ZenUiState::Zen(_)));
         assert_eq!(bench.zen.settings().soundscape, Soundscape::BrownNoise, "the wheel turned the volume, not the sound");
         assert_eq!(bench.zen.settings().volume, Volume::percent(35));
         assert_eq!(bench.zen_page().sound, "Brown noise");
@@ -553,5 +572,16 @@ mod tests {
         bench.zen.set_length(SessionLength::hours(8).unwrap());
         assert_eq!(bench.zen_page().session, "Every day at 22:30 for 8 h");
         assert_eq!(bench.zen_page().time, TimeOfDay::new(21, 0));
+    }
+
+    #[test]
+    fn in_dutch_the_session_and_the_settings_are_in_dutch() {
+        let mut bench = Bench::new();
+        let ZenUiState::Zen(resting) = bench.screen.ui_state(Language::Dutch) else { panic!("the settings are shown") };
+        assert_eq!((resting.session.as_str(), resting.sound.as_str()), ("Geen tijd ingesteld; duurt 1 uur", "Bruine ruis"));
+        assert_eq!(time_left(Duration::from_secs(5 * 3600 + 7 * 60), Language::Dutch), "5 uur 07 min");
+        bench.press(Button::Long);
+        let ZenUiState::Settings(settings) = bench.screen.ui_state(Language::Dutch) else { panic!("the zen page is shown") };
+        assert_eq!(settings.rows.map(|row| row.name), ["Begin", "Duur", "Geluid"]);
     }
 }
